@@ -120,6 +120,7 @@ function* villa(s, n, rand) {
       rect(bx, -2, 6, 2, R('rand'), c);
       if (!(y = yield* put(s, y, 1, c))) return 'decke';
       const rail = frame(bx, -2, 6, 2, R('gelaender')); cut(rail, bx + 1, -1, 4, 1); cut(rail, bx, 0, 6, 1);
+      s.extra(['3633'], bx + 1, y, -2, 'gelaender');
       // Brüstungen gehören zur nächsten Lage, stehen aber frei und werden einzeln gesetzt.
       for (const k of rail.keys()) { const [x, z] = xz(k); if (z === -1) continue; s.extra(['3062', '3005', '6141'], x, y, z, 'gelaender'); }
       if (deck) for (let z = 2; z < 2 + AD; z += 2) s.extra(['3062', '3005', '6141'], left ? ax : ax + AW - 1, y, z, 'gelaender');

@@ -1,4 +1,5 @@
-// Alle Teile, die die App kennt. Maße: w (x) und d (z) in Noppen, h in Platten
+import { MORE } from './more.js';
+// Alle Teile, die die App kennt. Seltenere stehen in more.js. Maße: w (x) und d (z) in Noppen, h in Platten
 // (1 Stein = 3 Platten). nr ist die Nummer, die oft innen im Teil steht.
 // gen: was der Generator damit macht. 'box' füllt Flächen, 'alt' nur im
 // Totem, 'slope' für Dächer, 'extra' nur an besonderen Stellen. Ohne gen
@@ -73,6 +74,7 @@ const P = [
   { id: 'flower', group: 'Besondere', name: 'Blatt mit Noppe', w: 1, d: 1, h: 1, shape: 'flower' },
   { id: 'twig', group: 'Besondere', name: 'Zweig', w: 1, d: 1, h: 3, shape: 'twig' }
 ];
+P.push(...MORE);
 // Steine und Platten 1xN liegen längs in x, damit alle Maße gleich gedreht sind.
 for (const p of P) if (p.shape === 'box' && p.d > p.w) [p.w, p.d] = [p.d, p.w];
 export const PARTS = P;

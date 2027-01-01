@@ -6,7 +6,7 @@ import './style.css';
 import { PARTS, PART, GROUPS, COLORS, ANY, colorName, total, totalAll, change, readList, writeList } from './catalog.js';
 import { attempt, generate, isBig, steps as makeSteps, replace, missing, stockColor } from './engine.js';
 import { store, save, take } from './store.js';
-import { cleanNr, findSet, known, apply } from './sets.js';
+import { cleanNr, findSet, known, apply, fresher } from './sets.js';
 import { show, pic } from './view.js';
 import * as sound from './sound.js';
 
@@ -122,7 +122,7 @@ function parts() {
 /** Ein Set ansehen: vor dem Übernehmen fehlende Teile abziehen, danach wieder entfernen. */
 function setPage(s, mine = false) {
   const n = known(s), have = s.lots.map((l) => l[2]), twice = !mine && store.sets.some((x) => x.nr === s.nr);
-  page(`<div class="page"><div class="bar">${BACK}<h2>Set ${esc(s.nr)}</h2></div><div class="body"><div class="setinfo"><h3>${esc(s.name)}</h3><p>${s.year}, ${many(s.count, 'Teil', 'Teile')} laut Liste. ${mine ? `${many(n, 'Teil', 'Teile')} davon hast du übernommen.` : !n ? 'Davon kenne ich leider noch keins.' : n >= s.count ? 'Ich kenne sie alle.' : `Davon kenne ich ${n}. Der Rest sind Sonderteile, mit denen ich noch nicht bauen kann.`}</p>${twice ? '<p><b>Dieses Set hast du schon eingetragen.</b> Übernimm es nur, wenn du es noch einmal hast.</p>' : ''}${!mine && n ? '<p>Fehlt etwas? Dann zieh es hier ab.</p>' : ''}</div>
+  page(`<div class="page"><div class="bar">${BACK}<h2>Set ${esc(s.nr)}</h2></div><div class="body"><div class="setinfo"><h3>${esc(s.name)}</h3><p>${s.year}, ${many(s.count, 'Teil', 'Teile')} laut Liste. ${mine ? `${many(n, 'Teil', 'Teile')} davon hast du übernommen.` : !n ? 'Davon kenne ich leider noch keins.' : n >= s.count ? 'Ich kenne sie alle.' : `Davon kenne ich ${n}.`}</p>${!mine && s.rest?.length ? `<p>Nicht dabei sind: ${s.rest.map(([g, k]) => `${g} (${k})`).join(', ')}.</p>` : ''}${twice ? '<p><b>Dieses Set hast du schon eingetragen.</b> Übernimm es nur, wenn du es noch einmal hast.</p>' : ''}${!mine && n ? '<p>Fehlt etwas? Dann zieh es hier ab.</p>' : ''}</div>
   <ul class="lots">${s.lots.map(([id, c, k], i) => `<li data-i="${i}"><img loading="lazy" alt=""><span>${PART[id].name}<small>${colorName(c)}</small></span>${mine ? `<b>${k}</b>` : `<button data-d="-1" aria-label="Eins weniger">−</button><b></b><button data-d="1" aria-label="Eins mehr">+</button>`}</li>`).join('')}</ul></div>
   <div class="dock"><p id="sum"></p>${mine ? '<button class="flat" id="del">Set entfernen</button>' : `<button class="brick red" id="take" ${n ? '' : 'disabled'}>Übernehmen</button>`}</div></div>`, parts);
   const seen = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { seen.unobserve(e.target); const [id, c] = s.lots[e.target.dataset.i]; $('img', e.target).src = pic(id, c); } }, { root: $('.body'), rootMargin: '300px' });
@@ -340,4 +340,15 @@ function news() {
   if (u) $('button', el).onclick = () => { sound.click(); window.Steinwerk.install(); };
 }
 window.steinwerkNews = news;
-home();
+/** Sets, die vor einem Update eingetragen wurden, um die neu gelernten Teile ergänzen. */
+async function freshen() {
+  let n = 0;
+  for (const s of [...store.sets]) try {
+    const f = await fresher(s); if (!f || !store.sets.includes(s) || s.v === f.v) continue;
+    apply(store.stock, f, 1); s.lots.push(...f.lots); s.rest = f.rest; s.v = f.v; n += known(f);
+  } catch { /* beim nächsten Start wieder */ }
+  if (!n) return;
+  keep(); toast(`Ich kenne jetzt mehr Teile. Aus deinen Sets sind ${many(n, 'Teil', 'Teile')} dazugekommen.`);
+  const b = $('.home #parts small'); if (b) b.textContent = many(totalAll(store.stock), 'Teil', 'Teile');
+}
+home(); freshen();

@@ -12,7 +12,7 @@ export function studs(a) {
   const P = PART[a.p], [w, d] = size(a.p, a.r), out = [];
   if (a.side) return out;
   if (P.shape === 'jumper' || (P.shape === 'cone' && P.w > 1)) return [[a.x * 2 + w, a.z * 2 + d]];
-  if (!['box', 'round', 'roundhole', 'pinbrick', 'slope', 'window', 'axle', 'cone', 'side', 'side2', 'ribbed', 'masonry', 'log', 'gate', 'inverse', 'curvestud'].includes(P.shape)) return out;
+  if (!['box', 'round', 'roundhole', 'pinbrick', 'slope', 'window', 'axle', 'cone', 'side', 'side2', 'ribbed', 'masonry', 'log', 'gate', 'inverse', 'curvestud', 'tech', 'pill'].includes(P.shape)) return out;
   // Bei den hohen Bogensteinen sitzt die Noppe versenkt, darauf wird nichts gebaut.
   if (P.shape === 'curvestud') return P.h !== 3 ? out : backRow(a);
   for (let i = 0; i < w; i++) for (let j = 0; j < d; j++) {

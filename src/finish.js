@@ -8,12 +8,14 @@ import { size, apart } from './engine.js';
 export const DIR = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 const BOX = Object.fromEntries(PARTS.filter((p) => p.gen === 'box' && p.h === 3 && !p.rare).map((p) => [`${Math.min(p.w, p.d)}x${Math.max(p.w, p.d)}`, p.id]));
 // Nach Tiefe in Blickrichtung sortiert. Breite Teile zuerst.
-const TOP = { 2: ['30165', '3039', 'curve24', 'curve2', '3040'], 3: ['6215', '3298', 'curve3', '4286'] };
+const TOP = { 2: ['30165', '3039', 'curve24', 'curve2', '3040'], 3: ['3297', '6215', '3298', 'curve3', '4286'] };
 const UNDER = { 2: ['3660', '3665'], 3: ['3747', '4287'] };
-const CURVES = ['88930', '11153', '50950', '15068', '11477'];
-const TILES = ['87079', '4162', '6636', '3068', '14769', '2431', '63864', '2412', '3069', '3070', '98138'];
+const CURVES = ['88930', '24309', '11153', '50950', '15068', '11477'];
+const TILES = ['69729', '87079', '4162', '6636', '26603', '3068', '14769', '2431', '63864', '2412', '3069', '3070', '98138'];
 const LAMPS = ['87087', '4070', '47905'];
-const SKIN = { 3004: ['98283', '2877', '30136'], 3010: ['30137'] };
+const SKIN = { 3004: ['98283', '2877', '30136'], 3010: ['30137', '15533'] };
+const HOLES = { 3005: ['6541', '73230'], 3004: ['3700', '32000', '32064'], 3010: ['3701'], 3009: ['3894'], 3008: ['3702'] };
+const ENDS = { 3023: ['35480'] };
 const ALL = null; // alle Rollen
 
 // Was bei welchem Modell passiert. buy: darf auch auf die Einkaufsliste.
@@ -21,11 +23,11 @@ const JOBS = {
   haus: { skin: ['wand'], tiles: ['dach'] },
   turm: { skin: ['wand'] },
   auto: { curves: ['wand'], cheese: ['wand'], tiles: ['wand', 'dach'] },
-  burg: { skin: ['wand', 'rand'], cheese: ['dach'] },
+  burg: { skin: ['wand', 'rand'], holes: ['wand'], cheese: ['dach'] },
   villa: { garden: ['rand'], skin: ['wand'], tiles: ['dach'] },
-  lkw: { top: ['wand'], topDirs: [3], curves: ['wand'], cheese: ['wand'], tiles: ['dach', 'rand', 'wand', 'unten'], buy: ['top'] },
-  schiff: { under: ['rumpf', 'rand'], skin: ['rumpf'], buy: ['under'] },
-  flugzeug: { under: ['wand'], top: ['wand', 'glas', 'dach'], topDirs: [3], bow: ['wand'], sides: ['wand'], curves: ALL, cheese: ['rand', 'unten', 'dach'], tiles: ALL, buy: ['top', 'under', 'bow', 'sides'] },
+  lkw: { holes: ['unten', 'rand'], ends: ['unten'], top: ['wand'], topDirs: [3], curves: ['wand'], cheese: ['wand'], tiles: ['dach', 'rand', 'wand', 'unten'], buy: ['top'] },
+  schiff: { under: ['rumpf', 'rand'], skin: ['rumpf'], holes: ['rumpf'], buy: ['under'] },
+  flugzeug: { holes: ['wand', 'unten'], ends: ['rand'], under: ['wand'], top: ['wand', 'glas', 'dach'], topDirs: [3], bow: ['wand'], sides: ['wand'], curves: ALL, cheese: ['rand', 'unten', 'dach'], tiles: ALL, buy: ['top', 'under', 'bow', 'sides'] },
   dino: { under: ['wand', 'dach'], top: ['wand', 'dach'], curves: ALL, cheese: ALL, buy: ['top', 'under'] }
 };
 
@@ -118,7 +120,7 @@ export function* finish(s, kind) {
   };
   const garden = (roles) => {
     const m = open(roles); let n = 0;
-    for (const p of ['4727', '33291']) for (const k of mix(m.keys())) { const [x, y, z] = k.split(',').map(Number); if (!m.has(k) || n > 11) continue; const [w, d] = size(p, 0); let all = true; for (let i = 0; i < w; i++) for (let j = 0; j < d; j++) all &&= m.has(id(x + i, y, z + j)); const c = all && ['gruen', 'hellgruen', 'rot', 'gelb', 'rosa', 'weiss'].map((c) => tint(p, c, false)).find(Boolean); if (c && put({ p, x, y, z, r: 0, o: 'zier' }, c)) { for (let i = 0; i < w; i++) for (let j = 0; j < d; j++) m.delete(id(x + i, y, z + j)); n++; } }
+    for (const p of ['4727', '33291', '32607']) for (const k of mix(m.keys())) { const [x, y, z] = k.split(',').map(Number); if (!m.has(k) || n > 11) continue; const [w, d] = size(p, 0); let all = true; for (let i = 0; i < w; i++) for (let j = 0; j < d; j++) all &&= m.has(id(x + i, y, z + j)); const c = all && ['gruen', 'hellgruen', 'rot', 'gelb', 'rosa', 'weiss'].map((c) => tint(p, c, false)).find(Boolean); if (c && put({ p, x, y, z, r: 0, o: 'zier' }, c)) { for (let i = 0; i < w; i++) for (let j = 0; j < d; j++) m.delete(id(x + i, y, z + j)); n++; } }
   };
 
   /* ---------- Seitlich angesteckt ---------- */
@@ -151,5 +153,6 @@ export function* finish(s, kind) {
   if ('cheese' in job) edges(job.cheese, ['85984', '54200'], false);
   yield;
   if ('tiles' in job) tiles(job.tiles);
-  if (job.skin) for (const i of mix(L.keys())) { const a = L[i]; if (want(job.skin, a) && SKIN[a.p]) { const p = SKIN[a.p].find((p) => tint(p, a.c, false, 0.35)); if (p) trade(i, [{ p, x: a.x, y: a.y, z: a.z, r: a.r }], { far: 0.35 }); } }
+  const dress = (roles, map) => { if (roles) for (const i of mix(L.keys())) { const a = L[i]; if (want(roles, a) && map[a.p]) { const p = map[a.p].find((p) => tint(p, a.c, false, 0.35)); if (p) trade(i, [{ p, x: a.x, y: a.y, z: a.z, r: a.r }], { far: 0.35 }); } } };
+  dress(job.skin, SKIN); dress(job.holes, HOLES); dress(job.ends, ENDS);
 }

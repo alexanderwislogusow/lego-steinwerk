@@ -25,7 +25,7 @@ Unter „Meine Steine“ lassen sich ganze Sets über ihre Nummer eintragen. Die
 
 ## Aufbau
 
-- `src/catalog.js` Teile, Farben, Listen
+- `src/catalog.js` Teile, Farben, Listen, `src/more.js` seltenere Teile. Kommen Teile dazu, in `src/sets.js` `VERSION` hochzählen, dann ergänzen sich eingetragene Sets von selbst
 - `src/engine.js` Baupläne, Generator, Prüfung, Schritte, Ersatzteile
 - `src/plans.js` große Baupläne: Burg, großes Haus, Lastwagen, Segelschiff, Flugzeug, Dinosaurier
 - `src/finish.js` Feinschliff mit besonderen Teilen: Bögen, Schrägen, Fliesen, Blumen, seitlich angesteckte Lampen

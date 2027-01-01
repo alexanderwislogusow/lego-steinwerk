@@ -9,6 +9,8 @@ import { PARTS, PART, COLORS } from '../src/catalog.js';
 /** Andere Nummern für dasselbe Teil (Formvarianten) und Teile ohne eigene Nummer im Katalog. */
 export const ALIAS = {
   4073: '6141', 85861: '6141', 3794: '15573', 3065: '3004', 61678: '11153', 24866: '33291', 60032: '60592', 3684: '98560',
+  93606: '88930', 15672: '92946', 15571: '3048', 85080: '3063', 92947: '3941', 6143: '3941', 4150: '14769', 15535: '14769', 60596: '30179', 60623: '60616', 30552: '30553', 3307: '12939', 33303: '3633',
+  6191: 'curve4', 10314: 'curve4', 6014: 'wheelS', 42610: 'wheelS', 55981: 'wheelM', 56902: 'wheelM', 6015: 'tyreM', 3641: 'tyreS', 3139: 'tyreS', 50945: 'tyreS', 92409: 'tyreS', 3483: 'tyreM',
   6091: 'curve2', 6081: 'curve24', 88292: 'arch132', 30000: 'pin22', 6232: 'pin22', 4624: 'rim', 2780: 'pin', 61332: 'pin', 3673: 'pin', 3713: 'bush', 6590: 'bush'
 };
 /** Farben, bei denen der Farbwert allein in die Irre führt. Nummern von Rebrickable. */
@@ -41,6 +43,9 @@ export function colorOf({ id, rgb: hex, is_trans }) {
   return best;
 }
 
+/** Gruppen für alles, was der Katalog nicht kennt. Schlüssel: Kategorie bei Rebrickable. */
+const KIND = {}; for (const [k, l] of Object.entries({ T: [8, 12, 17, 22, 25, 26, 40, 44, 46, 51, 52, 53, 54, 55], F: [13, 27, 41, 57, 59, 60, 61, 62, 63, 64, 65, 70, 71, 72, 73], R: [29], N: [28, 33, 74, 75, 76], W: [16, 23, 47], G: [18], S: [30, 31, 32, 38], D: [4], E: [45] })) for (const c of l) KIND[c] = k;
+
 /** t: Tabellen als Text. Gibt { Nummer: [Name, Jahr, Teile, "3001 rot 4,…"] } und die häufigsten unbekannten Teile. */
 export function convert(t) {
   const color = Object.fromEntries([...table(t.colors)].map((c) => [c.id, colorOf(c)]));
@@ -52,7 +57,7 @@ export function convert(t) {
   for (let more = true; more;) { more = false; for (const r of rel) { const a = same.get(r.parent_part_num), b = same.get(r.child_part_num); if (a && !b) { same.set(r.child_part_num, a); more = true; } else if (b && !a && r.rel_type === 'M') { same.set(r.parent_part_num, b); more = true; } } }
   const set = new Map(); for (const s of table(t.sets)) if (+s.num_parts) set.set(s.set_num, { s, lots: new Map(), other: new Map(), hold: new Map() });
   const inv = new Map(); for (const i of table(t.inventories)) if (+i.version === 1 && set.has(i.set_num)) inv.set(i.id, set.get(i.set_num));
-  const lack = new Map();
+  const lack = new Map(), group = new Map([...table(t.parts)].map((p) => [p.part_num, KIND[p.part_cat_id] ?? 'X']));
   for (const r of table(t.inventory_parts)) {
     const o = inv.get(r.inventory_id); if (!o || /^t/i.test(r.is_spare)) continue;
     const id = same.get(r.part_num), n = +r.quantity;
@@ -64,13 +69,14 @@ export function convert(t) {
   for (const o of set.values()) {
     const rims = [...o.lots].filter(([k]) => k.startsWith('rim ')); let left = Math.floor(rims.reduce((a, [, n]) => a + n, 0) / 2);
     for (const [c, n] of o.hold) {
-      const k = Math.min(n, left); if (!k) { o.other.set('4600', (o.other.get('4600') ?? 0) + n); continue; }
+      const k = Math.min(n, left); if (n > k) o.lots.set(`4600 ${c}`, n - k); if (!k) continue;
       left -= k; o.lots.set(`axle ${c}`, k); let take = 2 * k;
       for (const l of rims) { const m = Math.min(l[1], take); take -= m; l[1] -= m; if (l[1]) o.lots.set(l[0], l[1]); else o.lots.delete(l[0]); }
     }
   }
+  const rest = (o) => { const g = {}; for (const [p, n] of o) { const k = group.get(p) ?? 'X'; g[k] = (g[k] ?? 0) + n; } return Object.entries(g).sort((a, b) => b[1] - a[1]).map(([k, n]) => k + n).join(' '); };
   const out = {};
-  for (const [num, { s, lots }] of set) out[num.replace(/-1$/, '')] = [s.name, +s.year, +s.num_parts, [...lots].map(([k, n]) => `${k} ${n}`).join(',')];
+  for (const [num, { s, lots, other }] of set) out[num.replace(/-1$/, '')] = [s.name, +s.year, +s.num_parts, [...lots].map(([k, n]) => `${k} ${n}`).join(','), rest(other)];
   return { sets: out, lack, full: set, same };
 }
 export const shard = (nr) => (/(\d{1,2})(-\d+)?$/.exec(nr)?.[1] ?? '0').padStart(2, '0');
@@ -79,6 +85,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const dir = process.argv[2], t = {};
   for (const n of ['colors', 'part_relationships', 'sets', 'inventories', 'inventory_parts', 'parts']) t[n] = gunzipSync(readFileSync(`${dir}/${n}.csv.gz`)).toString('utf8');
   const { sets, lack, full, same } = convert(t), name = Object.fromEntries([...table(t.parts)].map((p) => [p.part_num, p.name]));
+  if (Object.keys(sets).length < 15000) throw Error('Zu wenige Sets, die Tabellen sind wohl unvollständig. Es bleibt alles beim Alten.');
   const files = Array.from({ length: 100 }, () => ({})); for (const k in sets) files[+shard(k)][k] = sets[k];
   rmSync('public/sets', { recursive: true, force: true }); mkdirSync('public/sets', { recursive: true }); let size = 0;
   files.forEach((f, i) => { const s = `export default ${JSON.stringify(f).replace(/\],"/g, '],\n"')};\n`; size += s.length; writeFileSync(`public/sets/${String(i).padStart(2, '0')}.js`, s); });

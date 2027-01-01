@@ -45,11 +45,20 @@ if (!check([{ p: '3001', c: 'rot', x: 0, y: 0, z: 0, r: 0 }, { p: '3001', c: 'ro
 {
   const { cleanNr, readLots, known, apply } = await import('./src/sets.js');
   for (const [a, b] of [['10698', '10698'], ['10698-1', '10698'], ['Nr. 10 698', '10698'], ['375-2', '375-2'], ['abc', ''], ['', '']]) if (cleanNr(a) !== b) fail('Setnummer', a, cleanNr(a));
-  for (const [nr, count, min] of [['10698', 790, 690], ['10696', 484, 410]]) {
+  for (const [nr, count, min] of [['10698', 790, 745], ['10696', 484, 450]]) {
     const s = (await import(`./public/sets/${nr.slice(-2)}.js`)).default[nr], lots = readLots(s[3]), stock = load(start), before = JSON.stringify(stock);
     if (s[2] !== count || known({ lots }) < min || known({ lots }) > count || lots.length !== s[3].split(',').length) fail('Set', nr, known({ lots }));
     apply(stock, { lots }, 1); if (!attempt({ kind: 'haus', size: 0, stock, seed: 5 })) fail('Haus aus Set', nr);
     apply(stock, { lots }, -1); if (Object.entries(JSON.parse(before)).some(([id, c]) => Object.entries(c).some(([k, n]) => stock[id]?.[k] !== n)) || Object.keys(stock).length !== Object.keys(JSON.parse(before)).length) fail('Set entfernen', nr);
   }
+}
+/* Katalog: keine Nummer doppelt. Alte Sets bekommen nur neue Teile dazu, und das nur einmal. */
+{
+  if (new Set(PARTS.map((p) => p.id)).size !== PARTS.length) fail('Teil doppelt im Katalog');
+  const { fresher, readLots, readRest } = await import('./src/sets.js'), { MORE } = await import('./src/more.js'), fresh = new Set(MORE.map((p) => p.id));
+  globalThis.document = { baseURI: new URL('./public/', import.meta.url).href };
+  const f = await fresher({ nr: '10698' }), all = readLots((await import('./public/sets/98.js')).default['10698'][3]);
+  if (f.lots.length !== all.filter((l) => fresh.has(l[0])).length || !f.lots.length || await fresher({ nr: '10698', v: f.v })) fail('altes Set ergänzen');
+  if (JSON.stringify(readRest('T12 F5')) !== '[["Technic",12],["Figuren und Zubehör",5]]' || readRest(undefined).length) fail('Rest lesen');
 }
 console.log('Fehler:', bad); if (bad) process.exit(1);
