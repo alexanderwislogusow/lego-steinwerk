@@ -27,6 +27,7 @@ Unter „Meine Steine“ lassen sich ganze Sets über ihre Nummer eintragen. Die
 
 - `src/catalog.js` Teile, Farben, Listen
 - `src/engine.js` Baupläne, Generator, Prüfung, Schritte, Ersatzteile
+- `src/plans.js` große Baupläne: Burg, großes Haus, Lastwagen, Segelschiff, Flugzeug, Dinosaurier
 - `src/view.js` 3D-Formen und Anzeige
 - `src/main.js` Oberfläche
 - `src/start.js` Startbestand von den Testfotos
@@ -36,5 +37,7 @@ npm ci
 npm test
 npm run build
 ```
+
+`node test.mjs burg,dino` prüft nur einzelne Modellarten.
 
 Verwendet three.js (MIT) und die Schrift Rubik (SIL Open Font License).

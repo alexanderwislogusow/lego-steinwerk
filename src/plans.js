@@ -1,0 +1,212 @@
+// Große Baupläne. Jeder Plan beschreibt Lagen aus Feldern, der Baukern in
+// engine.js legt daraus echte Steine. h: 3 = Steinlage, 1 = Plattenlage.
+const key = (x, z) => `${x},${z}`;
+const xz = (k) => k.split(',').map(Number);
+export const rect = (x0, z0, w, d, v, m = new Map()) => { for (let x = x0; x < x0 + w; x++) for (let z = z0; z < z0 + d; z++) m.set(key(x, z), v); return m; };
+export const frame = (x0, z0, w, d, v, m = new Map(), t = 1) => { for (let x = x0; x < x0 + w; x++) for (let z = z0; z < z0 + d; z++) if (x < x0 + t || z < z0 + t || x >= x0 + w - t || z >= z0 + d - t) m.set(key(x, z), v); return m; };
+const cut = (m, x0, z0, w, d) => { for (let x = x0; x < x0 + w; x++) for (let z = z0; z < z0 + d; z++) m.delete(key(x, z)); return m; };
+const R = (role) => ({ role });
+/** Nur der Rand eines beliebigen Grundrisses, t Felder dick. */
+const shell = (m, t) => { let inner = new Map(m); for (let i = 0; i < t; i++) { const n = new Map(); for (const [k, v] of inner) { const [x, z] = xz(k); if ([[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]].every(([a, b]) => inner.has(key(x + a, z + b)))) n.set(k, v); } inner = n; } return new Map([...m].filter(([k]) => !inner.has(k))); };
+
+/** Lässt weg, was zu weit über die Lage darunter hinausragt. */
+function reachable(s, y, cells, reach) {
+  if (!y) return cells;
+  let edge = [...cells.keys()].filter((k) => { const [x, z] = xz(k); return s.stud.has(`${y}:${2 * x + 1}:${2 * z + 1}`); });
+  const ok = new Set(edge);
+  for (let i = 0; i < reach; i++) { const next = []; for (const k of edge) { const [x, z] = xz(k); for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const n = key(x + a, z + b); if (cells.has(n) && !ok.has(n)) { ok.add(n); next.push(n); } } } edge = next; }
+  return new Map([...cells].filter(([k]) => ok.has(k)));
+}
+/** Legt eine Lage und gibt die neue Höhe zurück, 0 heißt gescheitert.
+ *  must: Die Fläche soll geschlossen sein. Fehlen Platten, werden es Steine. */
+function* put(s, y, h, cells, must = false) {
+  for (const [reach, loss] of must ? [[2, 0], [2, 0], [2, 0]] : [[2, 0.05], [2, 0.12], [2, 0.4], [1, 0.4], [0, 0.4]]) {
+    yield;
+    const c = reachable(s, y, cells, reach), gone = cells.size - c.size, spare = Math.ceil(cells.size * 0.04);
+    if (!c.size) return must ? 0 : y + h;
+    if (must && gone > spare) return 0;
+    const opt = { join: true, mix: true, drop: must ? spare - gone : Math.ceil(c.size * loss), nodes: 200 + c.size * 2 };
+    for (const k of h === 3 ? [3] : [1, 3]) { if (s.fill(y, k, c, opt)) return y + k; yield; }
+  }
+  return 0;
+}
+/** Platten wachsen Lage für Lage aufeinander zu, bis die Fläche zu ist, dann noch extra geschlossene. */
+function* close(s, y, cells, more = 1) {
+  for (let i = 0, full = 0; full < more; i++) { const done = reachable(s, y, cells, 2).size >= cells.size * 0.97; if (i > 6 || !(y = yield* put(s, y, 1, cells, done))) return 0; if (done) full++; }
+  return y;
+}
+/** Spitzes Dach über einem Quadrat. */
+function* spire(s, y, x, z, w, role) {
+  for (let i = 0; w - 2 * i >= 2; i++) { const n = yield* put(s, y, 3, frame(x + i, z + i, w - 2 * i, w - 2 * i, R(role), new Map(), 2)); if (!n) return 0; y = n; }
+  s.extra(['4589'], x + w / 2 - 1, y, z + w / 2 - 1, role);
+  return y;
+}
+
+/* ---------- Burg ---------- */
+function* burg(s, n, rand) {
+  const [W, D, T, H] = [[16, 12, 4, 3], [20, 16, 4, 4], [26, 20, 6, 5]][n], up = H + 2 + (rand() < 0.5 ? 1 : 0), wall = R('wand');
+  const towers = [[0, 0], [W - T, 0], [0, D - T], [W - T, D - T]], g = W / 2 - 1, KW = [6, 8, 10][n], kx = (W - KW) / 2, kz = D - KW, KH = up + [1, 1, 3][n];
+  let y = 0;
+  const gate = n ? [[g - 5, 4], [g + 3, 4]] : []; // zwei kleine Türme neben dem Tor
+  for (let i = 0; i < KH; i++) {
+    const c = new Map();
+    if (i < H) { frame(0, 0, W, D, wall, c); cut(c, kx + 1, D - 1, KW - 2, 1); }
+    if (i === H) { for (const z of [0]) for (let x = T; x < W - T; x++) if ((x >> 1) % 2 === 0) c.set(key(x, z), wall); for (const x of [0, W - 1]) for (let z = T; z < D - T; z++) if ((z >> 1) % 2 === 0) c.set(key(x, z), wall); }
+    if (i < up) for (const [x, z] of towers) { cut(c, x, z, T, T); frame(x, z, T, T, wall, c); if (i > 1 && i % 3 === 2) cut(c, x + T / 2 - 1, z ? z + T - 1 : z, 1, 1); }
+    if (i < H + 1) for (const [x, d] of gate) { cut(c, x, 0, 3, d); frame(x, 0, 3, d, wall, c); }
+    cut(c, kx, kz, KW, KW); frame(kx, kz, KW, KW, R(i === KH - 1 ? 'rand' : 'wand'), c);
+    if (i < 2 || (n === 2 && i < 3)) cut(c, g, 0, 2, 1); // Tor
+    if (i < 2) cut(c, g, kz, 2, 1);
+    if (i > 2 && i % 3 === 0 && i < KH - 1) { cut(c, kx + 1, kz, 1, 1); cut(c, kx + KW - 2, kz, 1, 1); }
+    if (i === up - 1) for (const [x, z] of towers) for (const k of frame(x, z, T, T, 0).keys()) if (c.has(k)) c.set(k, R('rand'));
+    if (!(y = yield* put(s, y, 3, c))) return 'wand';
+    if (i === up - 1) for (const [x, z] of towers) {
+      // Turmdächer wachsen neben dem Bergfried hoch.
+      const t = yield* put(s, y, 1, rect(x, z, T, T, R('rand')), true); if (!t) return 'turm';
+      if (!(yield* spire(s, t, x, z, T, 'dach'))) return 'dach';
+    }
+  }
+  const t = yield* put(s, y, 1, frame(kx, kz, KW, KW, R('rand'), new Map(), 3)); if (!t) return 'bergfried';
+  const c = new Map(); for (const k of frame(kx, kz, KW, KW, 0).keys()) { const [x, z] = xz(k), a = x - kx, b = z - kz, e = KW - 1; if ([a, b].every((v) => v < 2 || v > e - 2) || (((a >> 1) % 2 === 0 && (b === 0 || b === e)) || ((b >> 1) % 2 === 0 && (a === 0 || a === e)))) c.set(k, wall); }
+  const u = yield* put(s, t, 3, c); if (!u) return;
+  for (const [x, z] of [[kx, kz], [kx + KW - 1, kz], [kx, D - 1], [kx + KW - 1, D - 1]]) s.extra(['4589', '6141'], x, u, z, 'dach');
+}
+
+/* ---------- Großes Haus mit mehreren Stockwerken ---------- */
+function* villa(s, n, rand) {
+  const [W, D, F] = [[10, 8, 2], [14, 8, 3], [18, 10, 4]][n], wall = R('wand'), left = rand() < 0.5, AW = n ? 6 : 0, ax = left ? -AW : W, AD = D - 2;
+  const door = left ? W - 4 : 2, wins = []; for (let x = 1; x <= W - 3; x += 4) wins.push(x); if (W - 3 - wins.at(-1) > 1) wins.push(W - 3);
+  const bx = W / 2 - 3; let y = 0;
+  for (let f = 0; f < F; f++) {
+    for (let i = 0; i < 4; i++) {
+      const c = frame(0, 0, W, D, wall), open = i === 1 || i === 2, glass = [];
+      if (f === 0 && AW) { frame(ax, 2, AW, AD, wall, c); if (i < 3) cut(c, ax + 1, 2, 4, 1); }
+      const annex = (x) => f === 0 && AW && x === (left ? 0 : W - 1);
+      for (const x of wins) { if (!(f === 0 && Math.abs(x - door) < 3) && open) { cut(c, x, 0, 2, 1); glass.push([x, 0, 0]); } if (open) { cut(c, x, D - 1, 2, 1); glass.push([x, D - 1, 0]); } }
+      if (f === 0 && i < 3) cut(c, door, 0, 2, 1);
+      for (const x of [0, W - 1]) if (open && !annex(x)) { cut(c, x, D / 2 - 1, 1, 2); glass.push([x, D / 2 - 1, 1]); }
+      const at = y; if (!(y = yield* put(s, y, 3, c))) return 'wand';
+      if (i === 1) for (const [x, z, r] of glass) s.extra(['60592'], x, at, z, 'fenster', r, true);
+    }
+    if (f < F - 1) { // Sims, darüber Balkon und Dachterrasse
+      const c = frame(0, 0, W, D, R('rand'), new Map(), 2), deck = f === 0 && AW; if (deck) rect(ax, 2, AW, AD, R('rand'), c);
+      rect(bx, -2, 6, 2, R('rand'), c);
+      if (!(y = yield* put(s, y, 1, c))) return 'decke';
+      const rail = frame(bx, -2, 6, 2, R('gelaender')); cut(rail, bx + 1, -1, 4, 1); cut(rail, bx, 0, 6, 1);
+      // Brüstungen gehören zur nächsten Lage, stehen aber frei und werden einzeln gesetzt.
+      for (const k of rail.keys()) { const [x, z] = xz(k); if (z === -1) continue; s.extra(['3062', '3005', '6141'], x, y, z, 'gelaender'); }
+      if (deck) for (let z = 2; z < 2 + AD; z += 2) s.extra(['3062', '3005', '6141'], left ? ax : ax + AW - 1, y, z, 'gelaender');
+    }
+  }
+  for (let k = 0; k < D / 2 - 1; k++) {
+    const c = rect(0, k, W, 2, { role: 'dach', dir: 0 }); rect(0, D - 2 - k, W, 2, { role: 'dach', dir: 2 }, c);
+    for (const x of [0, W - 1]) rect(x, k + 2, 1, Math.max(0, D - 4 - 2 * k), wall, c);
+    if (!(y = yield* put(s, y, 3, c, true))) return 'dach';
+  }
+  if (!(y = yield* put(s, y, 1, rect(0, D / 2 - 1, W, 2, R('dach')), true))) return 'first';
+  for (let j = 0, t = y; j < 2; j++, t += 3) { const cx = left ? 1 : W - 3; if (!(yield* put(s, t, 3, rect(cx, D / 2 - 1, 2, 2, R('kamin')), true))) break; }
+}
+
+/* ---------- Lastwagen ---------- */
+function* lkw(s, n) {
+  const [L, W, H] = [[16, 4, 4], [24, 6, 5], [34, 6, 6]][n], C = [5, 6, 7][n], U = R('unten'); let y = 0;
+  const places = n === 0 ? [1, 9, 12] : n === 1 ? [1, 13, 18] : [1, 9, 23, 28];
+  const axles = Object.values(s.stock.axle ?? {}).reduce((a, b) => a + b, 0);
+  if (W === 4 && (s.free || axles >= places.length)) { for (const x of places) { const c = s.color('axle', 'reifen'); if (!c) return 'rad'; s.add({ p: 'axle', c: c.c, x, y: 0, z: 1, r: 0, ...(c.any && { any: true }) }); } y = 1; }
+  else { const c = new Map(), d = W === 6 ? 2 : 1; for (const x of places) for (const z of [0, W - d]) rect(x, z, W === 6 ? 3 : 2, d, R('reifen'), c); if (!(y = yield* put(s, 0, 3, c))) return 'rad'; }
+  const floor = W === 4 && y === 1 ? rect(0, 1, L, 2, U) : rect(0, 0, L, W, U);
+  if (!(y = yield* close(s, y, floor, 1)) || !(y = yield* close(s, y, rect(0, 0, L, W, U), 1))) return 'boden';
+  const roofAt = [4, 4, 5][n]; let t = y;
+  for (let i = 0; i < Math.max(H + 1, roofAt + 1); i++) {
+    const c = new Map(), at = t, last = i === H;
+    if (i < roofAt - 1) {
+      frame(0, 0, C, W, R('wand'), c);
+      if (i >= 1 && i < roofAt - 1) { rect(0, 1, 1, W - 2, R('glas'), c); if (i === 1 || n === 2) for (const z of [0, W - 1]) rect(1, z, 2, 1, R('glas'), c); }
+      if (i === 0) for (const z of [0, W - 1]) c.set(key(0, z), R('licht'));
+    } else if (i === roofAt - 1) rect(0, 0, C, W, R('wand'), c);
+    if (!last && i < H) frame(C + 1, 0, L - C - 1, W, R(i === (H >> 1) ? 'dach' : 'rand'), c);
+    if (c.size && !(t = yield* put(s, t, 3, c))) return 'aufbau';
+    if (i === roofAt - 1) { s.extra(['6141'], 1, at + 3, 0, 'licht'); s.extra(['6141'], 1, at + 3, W - 1, 'licht'); }
+    if (i === H - 1) { const u = yield* put(s, t, 1, rect(C + 1, 0, L - C - 1, W, R('rand')), true); if (!u || !(yield* put(s, u, 1, frame(C + 1, 0, L - C - 1, W, R('dach'))))) return 'dach'; break; }
+  }
+}
+
+/* ---------- Segelschiff ---------- */
+function* schiff(s, n) {
+  const [L, W, H] = [[18, 6, 2], [28, 8, 3], [38, 10, 4]][n]; let y = 0;
+  // Grundriss mit spitzem Bug (rechts). g: wie weit die Lage schon ausgestellt ist.
+  const plan = (g, v) => { const m = new Map(), inset = Math.max(0, 1 - g), nose = W / 2 + 1, e = L - 2 + Math.min(g, 2); for (let x = inset; x < e; x++) { const q = e - 1 - x, half = Math.min(W / 2 - inset, q < nose ? 1 + Math.floor((q * (W / 2 - 1)) / (nose - 1)) : 99); rect(x, W / 2 - half, 1, 2 * half, v, m); } return m; };
+  for (let i = 0; i < H; i++) { const m = plan(i, R(i === H - 1 ? 'rand' : 'rumpf')); if (!(y = yield* put(s, y, 3, shell(m, i === H - 1 ? Math.max(1, W / 2 - 2) : i < 2 ? 2 : 1)))) return 'rumpf'; }
+  const top = plan(H, R('deck')); if (!(y = yield* close(s, y, top))) return 'deck';
+  const masts = [[11], [11, 19], [12, 20, 28]][n], cw = [4, 6, 7][n], ch = n ? 3 : 2, tall = [6, 8, 10][n], m0 = W / 2 - 1;
+  for (let i = 0; i < tall + 2; i++) {
+    const c = new Map(), inside = (k) => top.has(k);
+    if (i === 0) for (const [k] of shell(top, 1)) { const [x] = xz(k); if (x > cw && (x >> 1) % 2 === 0) c.set(k, R('rumpf')); }
+    if (i < ch) { for (const [k] of frame(0, 0, cw, W, 0)) if (inside(k)) c.set(k, R('rumpf')); if (i === 0) cut(c, cw - 1, m0, 1, 2); if (i === 1) for (const z of [1, W - 2]) { cut(c, 0, z, 1, 1); c.set(key(0, z), R('glas')); } }
+    if (i === ch) { for (const z of [0, W - 1]) for (const x of [0, cw - 1]) c.set(key(x, z), R('rumpf')); }
+    masts.forEach((mx, j) => {
+      const high = tall - (n && j !== 1 ? 1 : 0);
+      if (i < high + 1) rect(mx, m0, 2, 2, R('mast'), c);
+      if (i >= 2 && i < high) { const wide = Math.min(W / 2 + 1 - (i > high - 3 ? 1 : 0), 1 + 2 * (i - 1)); rect(mx, W / 2 - wide, 1, 2 * wide, R('segel'), c); }
+      if (i === high + 1) { cut(c, mx, m0, 2, 2); rect(mx, m0, 2, 1, R('dach'), c); }
+    });
+    const at = y; if (!(y = yield* put(s, y, 3, c))) return 'mast';
+    if (i === ch - 1) { const u = [...frame(0, 0, cw, W, R('deck'), new Map(), 2)]; for (const p of u.filter(([k]) => { const [x, z] = xz(k); return z > 0 && z < W - 1 && x > 0 && x < cw - 1; })) s.extra(['3024'], xz(p[0])[0], at + 3, xz(p[0])[1], 'deck'); }
+  }
+}
+
+/* ---------- Flugzeug ---------- */
+function* flugzeug(s, n) {
+  const [L, S, K] = [[18, 6, 4], [26, 9, 6], [36, 13, 8]][n], a = Math.round(L * 0.36), w = R('wand'); let y = 0;
+  const body = (from, to, v, slim = 0) => { const m = new Map(); for (let x = from; x < to; x++) { const near = Math.min(x - from, 9); const in_ = Math.max(slim, near < 1 ? 1 : 0); rect(x, in_, 1, 4 - 2 * in_, v, m); } return m; };
+  const wings = (m, v) => { for (let k = 0; k < S; k++) { const x0 = a + Math.floor(k * 0.6), len = Math.max(2, K - Math.floor((k * (K - 2)) / S)); rect(x0, -1 - k, len, 1, v, m); rect(x0, 4 + k, len, 1, v, m); } return m; };
+  for (let i = 0; i < 2; i++) { const m = wings(body(1, L - 3, R('wand')), R('rand')); for (const [k, v] of m) { const [x] = xz(k); if (v.role === 'wand' && x >= a && x < a + K) m.set(k, R('rand')); } if (!(y = yield* put(s, y, 1, m))) return 'fluegel'; }
+  // Triebwerke auf den Flügeln
+  const eng = new Map(); for (const k of n === 2 ? [3, 8] : [3]) { const x0 = a + Math.floor(k * 0.6); rect(x0, -2 - k, 3, 2, R('unten'), eng); rect(x0, 4 + k, 3, 2, R('unten'), eng); }
+  const H = [3, 3, 4][n], end = L;
+  for (let i = 0; i < H; i++) {
+    const top = i === H - 1, m = body(top ? 3 : i ? 0 : 0, Math.min(end, L - 2 + i), R('wand'));
+    let c = top ? m : shell(m, 1);
+    if (i === H - 2) { for (const k of c.keys()) { const [x] = xz(k); if (x > 4 && x < L - 6 && x % 3) c.set(k, R('glas')); } for (const x of [0, 1, 2]) for (let z = 0; z < 4; z++) if (c.has(key(x, z))) c.set(key(x, z), R('glas')); }
+    if (i === 0) c = new Map([...c, ...eng]);
+    if (i === 1 && H === 4) { for (const k of c.keys()) c.set(k, R('dach')); }
+    if (!(y = yield* put(s, y, 3, c))) return 'rumpf';
+  }
+  // Leitwerk
+  const tail = rect(L - 4, -2 - (n ? 1 : 0), 3, 8 + (n ? 2 : 0), R('rand')); rect(5, 1, L - 9, 2, w, tail);
+  if (!(y = yield* put(s, y, 1, tail))) return 'leitwerk';
+  for (let i = 0, f = 4 + n; i < f; i++) { const len = Math.max(2, 4 + n - i); if (!(y = yield* put(s, y, 3, rect(L - len + Math.floor(i / 2) - (i ? 0 : 1), 1, len, 2, R(i === f - 2 ? 'rand' : 'dach'))))) return 'flosse'; }
+}
+
+/* ---------- Langhals-Dinosaurier ---------- */
+function* dino(s, n, rand) {
+  const q = [0.85, 1.15, 1.45][n], balls = [], line = (a, b, ra, rb) => { const m = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) * 2); for (let i = 0; i <= m; i++) { const t = i / m; balls.push([(a[0] + (b[0] - a[0]) * t) * q, (a[1] + (b[1] - a[1]) * t) * q, (ra + (rb - ra) * t) * q]); } };
+  // x nach vorn, Höhe in Noppen; Schwanz bis zum Boden, Bauch, Hals, Kopf
+  line([-16, 0.6], [-9, 1.5], 0.9, 1.8); line([-9, 1.5], [-5, 5.5], 1.8, 2.7); line([-5, 6], [3, 6.3], 3, 3);
+  line([3, 7], [6.5, 11], 2.2, 1.35); line([6.5, 11], [7.5, 15], 1.35, 1.15); line([7.5, 15.6], [10.2, 15.3], 1.35, 1.05);
+  const top = Math.ceil((17.2 * q) / 1.2), x0 = Math.floor(-16 * q), x1 = Math.ceil(12 * q), leg = Math.max(2, Math.round(1.7 * q)), zw = Math.ceil(3 * q), role = R('wand'), all = [];
+  for (let i = 0; i < top; i++) {
+    const m = new Map(), h = (i + 0.5) * 1.2;
+    for (let x = x0; x < x1; x++) for (let z = 0; z < zw; z++) if (balls.some(([bx, by, r]) => (x + 0.5 - bx) ** 2 + (h - by) ** 2 + (z + 0.5) ** 2 < Math.max(r, 1.02) ** 2)) { m.set(key(x, z), role); m.set(key(x, -1 - z), role); }
+    if (h < 6 * q) for (const lx of [Math.round(-5.5 * q), Math.round(2 * q)]) for (const lz of [zw - leg, -zw]) rect(lx, lz, leg, leg, role, m);
+    all.push(m);
+  }
+  const spots = rand() < 0.5; let y = 0; const headY = Math.floor((15.8 * q) / 1.2), headX = Math.round(9 * q);
+  for (let i = 0; i < top; i++) {
+    const c = new Map(), m = all[i], lo = all[i - 1], hi = all[i + 1];
+    // Wo der Körper nach außen wächst, bleibt er innen massiv, sonst hängt der Rand in der Luft.
+    const flare = (x, z) => { for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) { const k = key(x + a, z + b); if (m.has(k) && !lo.has(k)) return true; } return false; };
+    for (const [k] of m) {
+      const [x, z] = xz(k), deep = (r) => { for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) if (!m.has(key(x + a, z + b))) return false; return true; };
+      if (i && lo.has(k) && hi?.has(k) && all[i + 2]?.has(k) && deep(1) && !flare(x, z) && !(((x % 6) + 6) % 6 < 2 && (z === 0 || z === -1))) continue;
+      c.set(k, R(!hi?.has(k) && Math.abs(z + 0.5) < 2 && i > 1 ? 'dach' : spots && deep(0) && ((x >> 1) * 7 + (z >> 1) * 3 + i * 5) % 11 === 0 ? 'dach' : 'wand'));
+    }
+    if (i === headY) { const zs = [...m.keys()].map(xz).filter(([x]) => x === headX).map(([, z]) => z); for (const z of [Math.min(...zs), Math.max(...zs)]) if (Number.isFinite(z)) c.set(key(headX, z), R('auge')); }
+    if (!(y = yield* put(s, y, 3, c))) return 'koerper';
+  }
+  // Zacken, wo oben eine freie Noppe ist
+  const spine = new Map();
+  for (const k of s.stud.keys()) { const [yy, x, z] = k.split(':').map(Number); if (z === 1 || z === -1) { const o = spine.get(x); if (!o || o < yy) spine.set(x, yy); } }
+  for (const [x, yy] of spine) if (((x - 1) / 2) % 2 === 0) s.extra(['4589', '6141'], (x - 1) / 2, yy, 0, 'dach');
+}
+export const BIG = { burg, villa, lkw, schiff, flugzeug, dino };

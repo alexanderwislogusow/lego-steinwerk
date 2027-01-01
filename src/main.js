@@ -4,7 +4,7 @@ import '@fontsource/rubik/700.css';
 import '@fontsource/rubik/900.css';
 import './style.css';
 import { PARTS, PART, GROUPS, COLORS, ANY, colorName, total, totalAll, change, readList, writeList } from './catalog.js';
-import { attempt, generate, steps as makeSteps, replace, missing, stockColor } from './engine.js';
+import { attempt, generate, isBig, steps as makeSteps, replace, missing, stockColor } from './engine.js';
 import { store, save, take } from './store.js';
 import { cleanNr, findSet, known, apply } from './sets.js';
 import { show, pic } from './view.js';
@@ -15,7 +15,7 @@ const $ = (q, el = app) => el.querySelector(q), all = (q, el = app) => [...el.qu
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const many = (n, one, more) => `${n} ${n === 1 ? one : more}`;
 const BACK = '<button class="back" aria-label="Zurück"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4 7 12l8 8"/></svg></button>';
-const TYPES = { haus: 'Haus', turm: 'Turm', auto: 'Auto', totem: 'Totem' };
+const TYPES = { haus: 'Haus', turm: 'Turm', auto: 'Auto', totem: 'Totem', villa: 'Großes Haus', burg: 'Burg', lkw: 'Lastwagen', schiff: 'Segelschiff', flugzeug: 'Flugzeug', dino: 'Dinosaurier' };
 // Eigener Schriftzug: jeder Buchstabe ist ein Stein.
 const LOGO = `<h1 class="logo" aria-label="Steinwerk">${[...'Steinwerk'].map((l, i) => `<span aria-hidden="true" class="l${i % 4}">${l}</span>`).join('')}</h1>`;
 const cloud = (x, y, s) => `<g transform="translate(${x} ${y}) scale(${s})"><path fill="#cfeafa" d="M0 52h150v-22h-22V12H64v14H34v10H0z"/><path fill="#fff" d="M0 40h150v-22h-22V0H64v14H34v10H0z"/><path fill="#fff" d="M72-6h14v8H72zM100-6h14v8h-14zM8 18h14v8H8z"/></g>`;
@@ -180,16 +180,17 @@ function lists() {
 let kind = 'haus', big = 0, free = false, ideas = [], picked = false;
 const typePics = {};
 function design() {
-  page(`<div class="page"><div class="bar">${BACK}<h2>Neues Modell</h2></div><div class="body"><h3>Was soll es werden?</h3><div class="pick">${Object.entries(TYPES).map(([k, n]) => `<button data-k="${k}" class="box-${k}"><i>${sample(k, 0).length}<small>Teile</small></i><img src="${(typePics[k] ??= still(sample(k, 0)))}" alt=""><b>${n}</b><small></small></button>`).join('')}</div>
+  page(`<div class="page"><div class="bar">${BACK}<h2>Neues Modell</h2></div><div class="body"><h3>Was soll es werden?</h3><div class="pick">${Object.entries(TYPES).map(([k, n]) => `<button data-k="${k}" class="box-${k}"><i hidden></i><img alt=""><b>${n}</b><small></small></button>`).join('')}</div>
   <h3>Wie groß?</h3><div class="seg" id="size">${SIZES.map((s, i) => `<button data-n="${i}">${s[0].toUpperCase() + s.slice(1)}</button>`).join('')}</div>
   <h3>Mit welchen Steinen?</h3><div class="seg" id="free"><button data-f="">Nur mit meinen</button><button data-f="1">Fehlende aufschreiben</button></div></div>
   <div class="dock"><p id="say"></p><button class="brick red" id="go">Entwerfen</button></div></div>`);
   const fits = {};
   const draw = () => {
-    for (const b of all('.pick button')) { const k = b.dataset.k; b.setAttribute('aria-pressed', k === kind); const f = fits[k]; $(':scope > small', b).textContent = !f ? 'wird geprüft' : f.length ? `geht mit deinen Steinen: ${f.map((i) => SIZES[i]).join(', ')}` : 'dafür fehlen noch Steine'; }
+    for (const b of all('.pick button')) { const k = b.dataset.k; b.setAttribute('aria-pressed', k === kind); const f = fits[k]; $(':scope > small', b).textContent = !f ? 'wird geprüft' : f.length ? `geht mit deinen Steinen: ${f.map(([i]) => SIZES[i]).join(', ')}` : 'dafür fehlen noch Steine'; }
     for (const b of all('#size button')) b.setAttribute('aria-pressed', +b.dataset.n === big);
     for (const b of all('#free button')) b.setAttribute('aria-pressed', !!b.dataset.f === free);
-    $('#say').textContent = free ? 'Zu jedem Entwurf gibt es eine Liste, was noch fehlt.' : fits[kind] && !fits[kind].includes(big) ? `${TYPES[kind]} in ${SIZES[big]}: Dafür reichen deine Steine wahrscheinlich nicht.` : 'Ich nehme nur Steine, die du eingetragen hast.';
+    const here = fits[kind]?.find(([i]) => i === big);
+    $('#say').textContent = free ? 'Zu jedem Entwurf gibt es eine Liste, was noch fehlt.' : fits[kind] && !here ? `${TYPES[kind]} in ${SIZES[big]}: Dafür reichen deine Steine wahrscheinlich nicht.` : `Ich nehme nur Steine, die du eingetragen hast.${here ? ` Das werden etwa ${here[1]} Teile.` : ''}`;
   };
   for (const b of all('.pick button')) b.onclick = () => { sound.click(); kind = b.dataset.k; picked = true; draw(); };
   for (const b of all('#size button')) b.onclick = () => { sound.click(); big = +b.dataset.n; picked = true; draw(); };
@@ -198,8 +199,15 @@ function design() {
   let gone = false; leave = () => (gone = true);
   draw();
   (async () => {
-    for (const k in TYPES) { const f = []; for (const n of [0, 1, 2]) { if ((await generate({ kind: k, size: n, stock: store.stock }, { ms: 220, want: 1, stop: () => gone })).length) f.push(n); if (gone) return; } fits[k] = f; draw(); }
-    if (!picked && !fits[kind].length) { const k = Object.keys(fits).find((x) => fits[x].length); if (k) { kind = k; big = fits[k][0]; draw(); } }
+    const rest = () => new Promise((r) => setTimeout(r));
+    // Bilder nacheinander, damit die Seite sofort da ist.
+    for (const b of all('.pick button')) { const k = b.dataset.k; if (!typePics[k]) { await rest(); if (gone) return; typePics[k] = [still(sample(k, 0)), sample(k, 0).length]; } $('img', b).src = typePics[k][0]; $('i', b).innerHTML = `ab ${typePics[k][1]}<small>Teile</small>`; $('i', b).hidden = false; }
+    for (const k of Object.keys(TYPES).sort((a, b) => (b === kind) - (a === kind))) {
+      const f = [];
+      for (const n of [0, 1, 2]) { const [m] = await generate({ kind: k, size: n, stock: store.stock }, { ms: isBig(k) ? 1500 : 220, want: 1, stop: () => gone }); if (gone) return; if (m) f.push([n, Math.round(m.pieces.length / 5) * 5 || 5]); else if (isBig(k)) break; }
+      fits[k] = f; draw();
+    }
+    if (!picked && !fits[kind].length) { const k = Object.keys(fits).find((x) => fits[x].length); if (k) { kind = k; big = fits[k][0][0]; draw(); } }
   })();
 }
 async function invent() {
@@ -208,7 +216,7 @@ async function invent() {
   $('.view').append(w);
   let off = false; const before = leave; leave = () => { off = true; before(); };
   $('button', w).onclick = () => { off = true; w.remove(); };
-  const [r] = await Promise.all([generate({ kind, size: big, stock: store.stock, free }, { ms: 3000, stop: () => off }), new Promise((f) => setTimeout(f, 700))]);
+  const [r] = await Promise.all([generate({ kind, size: big, stock: store.stock, free }, { ms: isBig(kind) ? 12000 : 3000, stop: () => off }), new Promise((f) => setTimeout(f, 700))]);
   if (off) return;
   if (!r.length) { w.remove(); return toast(free ? 'Das hat diesmal nicht geklappt. Versuch es noch einmal.' : 'Dafür reichen deine Steine nicht. Nimm eine andere Größe oder „Fehlende aufschreiben“.'); }
   ideas = r.map((m) => ({ ...m, title: TYPES[m.kind] })); sound.hooray(); model(0);
@@ -245,8 +253,10 @@ function model(i, saved = null) {
 }
 
 /* ---------- Anleitung ---------- */
+/** Große Modelle bekommen etwas mehr Teile je Schritt. */
+const perStep = (m) => (m.pieces.length > 300 ? 9 : m.pieces.length > 120 ? 7 : 6);
 function build(m, back) {
-  let st = makeSteps(m.pieces), at = 0;
+  let st = makeSteps(m.pieces, perStep(m)), at = 0;
   page(`<div class="stage"></div><div class="hud"><div style="display:flex;gap:14px;align-items:flex-start;pointer-events:none">${BACK}<div class="need" aria-label="Teile für diesen Schritt"></div></div>
   <div class="foot"><div class="no" role="status"></div><span class="sp"></span><button class="flat" id="lost" hidden>Hab ich nicht</button><button class="brick turn" id="prev">Zurück</button><button class="brick red turn" id="next">Weiter</button></div></div>`, back);
   const v = stage($('.stage'), m.pieces, {});
@@ -277,7 +287,7 @@ function build(m, back) {
     const oldPieces = [...before]; let n = 0;
     const kept = old.map((s) => s.map(() => idx.get(oldPieces[n++])));
     const rest = m.pieces.filter((b) => !before.has(b));
-    st = [...kept, ...makeSteps(rest).map((s) => s.map((j) => idx.get(rest[j])))];
+    st = [...kept, ...makeSteps(rest, perStep(m)).map((s) => s.map((j) => idx.get(rest[j])))];
     if (m.id) keep();
     draw(); sound.snap(); toast(`Ersetzt durch: ${lots(r.added).map((l) => `${l.list.length}× ${PART[l.p].name}, ${label(l)}`).join(' und ')}.`);
   };

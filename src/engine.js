@@ -1,7 +1,8 @@
 // Entwirft Modelle aus einem Teilevorrat. Reine Rechnung ohne Anzeige, läuft
 // auch in Node. Lage eines Teils: x, z in Noppen, y in Platten, r in
 // Vierteldrehungen. Bei Schrägen zeigt die tiefe Seite nach: 0 -z, 1 +x, 2 +z, 3 -x.
-import { PARTS, PART, ANY, isClear } from './catalog.js';
+import { PARTS, PART, ANY, COLORS, isClear } from './catalog.js';
+import { BIG } from './plans.js';
 
 export const size = (p, r) => (r % 2 ? [PART[p].d, PART[p].w] : [PART[p].w, PART[p].d]);
 const k2 = (y, x, z) => `${y}:${x}:${z}`;
@@ -29,6 +30,15 @@ function rng(seed) { let t = seed >>> 0; return () => { t = (t + 0x6d2b79f5) >>>
 const GEN = { 1: PARTS.filter((p) => p.gen && p.gen !== 'extra' && p.h === 1), 3: PARTS.filter((p) => p.gen && p.gen !== 'extra' && p.h === 3) };
 
 /** Eine Baustelle: schon gesetzte Teile, Noppen und verbrauchter Vorrat. */
+/** Wie verschieden zwei Farben aussehen, 0 bis etwa 1. Durchsichtig passt nicht zu deckend. */
+const rgb = (c) => [1, 3, 5].map((i) => parseInt(COLORS[c][1].slice(i, i + 2), 16) / 255);
+const gaps = new Map();
+function apart(a, b) {
+  const k = a + b; if (gaps.has(k)) return gaps.get(k);
+  const A = rgb(a), B = rgb(b), g = Math.hypot(...A.map((v, i) => v - B[i])) / 1.73, mid = (v) => (v[0] + v[1] + v[2]) / 3;
+  const tint = Math.hypot(...A.map((v, i) => v - mid(A) - B[i] + mid(B))) / 1.73, d = 0.5 * g + 0.8 * tint + (isClear(a) !== isClear(b) ? 0.4 : 0);
+  gaps.set(k, d); return d;
+}
 class Site {
   constructor(stock, scheme, free, rand) { Object.assign(this, { stock, scheme, free, rand, pieces: [], stud: new Map(), used: new Map() }); }
   left(p, c) { return (this.stock[p]?.[c] ?? 0) - (this.used.get(p + '|' + c) ?? 0); }
@@ -38,6 +48,13 @@ class Site {
     if (this.left(p, want) > 0) return { c: want, q: 3 };
     if (this.left(p, ANY) > 0) return { c: want, any: true, q: 2.5 };
     let best = null, most = 0;
+    if (this.big) {
+      // Große Modelle sollen aus einem Guss wirken: die ähnlichste Farbe, die noch da ist.
+      let far = 9;
+      for (const c in this.stock[p] ?? {}) { const d = c === ANY || this.left(p, c) <= 0 ? 9 : apart(c, want); if (d < far) { far = d; best = c; } }
+      if (best && (far < 0.12 || !this.free)) return { c: best, q: 1.5 - 4 * far };
+      best = null;
+    } else
     for (const c in this.stock[p] ?? {}) { const n = this.left(p, c); if (c !== ANY && n > 0 && n + this.rand() - (isClear(c) ? 0.5 : 0) > most) { most = n + this.rand(); best = c; } }
     if (best) return { c: best, q: 0 };
     // Einkaufsvorschläge sollen gängige Teile sein, keine Riesenplatten.
@@ -55,13 +72,19 @@ class Site {
       this.used.set(u, this.used.get(u) - 1);
     }
   }
+  /** Welche Teile schon zusammenhängen: eine Gruppennummer je Teil. */
+  groups() {
+    const g = this.pieces.map((_, i) => i), find = (i) => { while (g[i] !== i) i = g[i] = g[g[i]]; return i; };
+    this.pieces.forEach((a, i) => { for (const j of this.held(a)) g[find(i)] = find(j); });
+    return g.map((_, i) => find(i));
+  }
   held(a) { const s = []; for (const [x, z] of feet(a)) { const i = this.stud.get(k2(a.y, x, z)); if (i !== undefined) s.push(i); } return s; }
   /** Setzt ein einzelnes besonderes Teil, wenn es da ist und hält. */
-  extra(ids, x, y, z, role, r = 0) {
+  extra(ids, x, y, z, role, r = 0, buy = false) {
     for (const p of ids) {
-      if (!Object.values(this.stock[p] ?? {}).length) continue;
+      if (!(buy && this.free) && !Object.values(this.stock[p] ?? {}).length) continue;
       const c = this.color(p, role);
-      if (!c || c.missing) continue;
+      if (!c || (c.missing && !buy)) continue;
       const a = { p, c: c.c, x, y, z, r, ...(c.any && { any: true }) };
       if (y > 0 && !this.held(a).length) continue;
       this.add(a); return true;
@@ -70,15 +93,13 @@ class Site {
   }
   /** Füllt Felder einer Lage lückenlos. cells: Map "x,z" -> { role, dir? } */
   fill(y, h, cells, opt = {}) {
-    const start = this.pieces.length, open = new Map(cells);
+    const start = this.pieces.length, open = new Map(cells), part = opt.join ? this.groups() : null;
+    let dropped = 0;
     let nodes = opt.nodes ?? 500;
     const near = (x, z) => [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([a, b]) => open.has(`${x + a},${z + b}`)).length;
-    const step = () => {
-      if (!open.size) return true;
-      if (nodes-- <= 0) return false;
-      let pick, few = 9;
-      for (const k of open.keys()) { const [x, z] = k.split(',').map(Number), n = near(x, z); if (n < few) { few = n; pick = [x, z]; if (!n) break; } }
-      const [cx, cz] = pick, first = open.get(`${cx},${cz}`), opts = [];
+    /** Alle Teile, die dieses Feld bedecken könnten, mit Bewertung. */
+    const options = (cx, cz, bridge = false) => {
+      const first = open.get(`${cx},${cz}`), opts = [];
       for (const P of GEN[h]) {
         if (P.id === opt.not || (P.rare && !this.stock[P.id]) || (P.gen === 'alt' && !opt.alt) || (P.gen === 'slope' && (first.dir === undefined || opt.noSlope))) continue;
         if (!this.free && !this.stock[P.id]) continue;
@@ -95,18 +116,44 @@ class Site {
             const a = { p: P.id, x, y, z, r }, on = y ? this.held(a) : [];
             if (y && on.length < Math.ceil((w * d) / 4)) continue;
             if (opt.touch && !feet(a).some(([fx, fz]) => opt.touch.has(`${(fx - 1) / 2},${(fz - 1) / 2}`))) continue;
+            if (bridge && new Set(on.map((i) => part[i])).size < 2) continue;
             col ??= this.color(P.id, first.role) ?? false;
             if (!col) break cand;
             a.c = col.c; if (col.any) a.any = true;
-            const joins = new Set(on).size - 1;
+            const joins = new Set(on).size - 1 + (part ? 5 * (new Set(on.map((i) => part[i])).size - 1) : 0);
             opts.push([w * d * (opt.small ? 0.1 : 0.9) + joins * 1.7 + col.q + (P.gen === 'slope' ? 9 : P.gen === 'alt' ? 4 : 0) + this.rand() * 2.5, a]);
           }
         }
       }
+      return opts;
+    };
+    const step = () => {
+      if (!open.size) return true;
+      if (nodes-- <= 0) return false;
+      let pick, few = 9;
+      for (const k of open.keys()) { const [x, z] = k.split(',').map(Number), n = near(x, z) - (part && y && !this.stud.has(k2(y, x * 2 + 1, z * 2 + 1)) ? 5 : 0); if (n < few) { few = n; pick = [x, z]; if (n === (part ? -5 : 0)) break; } }
+      const [cx, cz] = pick, first = open.get(`${cx},${cz}`), opts = options(cx, cz);
+      if (!opts.length && opt.mix) {
+        // Kein Stein mehr: Drei gleiche Platten übereinander sind genauso hoch.
+        for (const P of h === 3 ? GEN[1] : []) {
+          if (P.gen !== 'box' || P.w * P.d > 8 || !this.stock[P.id] || Object.keys(this.stock[P.id]).reduce((n, c) => n + this.left(P.id, c), 0) < 3) continue;
+          for (const r of P.w === P.d ? [0] : [0, 1]) {
+            const [w, d] = size(P.id, r);
+            for (let x = cx - w + 1; x <= cx; x++) spot: for (let z = cz - d + 1; z <= cz; z++) {
+              for (let i = 0; i < w; i++) for (let j = 0; j < d; j++) if (open.get(`${x + i},${z + j}`)?.role !== first.role) continue spot;
+              const a = { p: P.id, x, y, z, r };
+              if (!y || this.held(a).length >= Math.ceil((w * d) / 4)) opts.push([w * d + this.rand(), a, true]);
+            }
+          }
+        }
+        // Ein freies Randfeld darf notfalls wegbleiben.
+        if (!opts.length && y && dropped < (opt.drop ?? 0) && !this.stud.has(k2(y, cx * 2 + 1, cz * 2 + 1))) { dropped++; open.delete(`${cx},${cz}`); if (step()) return true; dropped--; open.set(`${cx},${cz}`, first); return false; }
+      }
       opts.sort((a, b) => b[0] - a[0]);
-      for (const [, a] of opts.slice(0, 5)) {
+      for (const [, a, pile] of opts.slice(0, 5)) {
         const n = this.pieces.length, [w, d] = size(a.p, a.r), took = [];
-        this.add(a);
+        if (pile) for (let i = 0; i < 3; i++) { const c = this.color(a.p, first.role); this.add({ ...a, y: y + i, c: c.c, ...(c.any && { any: true }) }); }
+        else this.add(a);
         for (let i = 0; i < w; i++) for (let j = 0; j < d; j++) { const k = `${a.x + i},${a.z + j}`; took.push([k, open.get(k)]); open.delete(k); }
         if (step()) return true;
         this.undo(n); for (const [k, v] of took) open.set(k, v);
@@ -114,6 +161,15 @@ class Site {
       }
       return false;
     };
+    // Zuerst die Steine, die getrennte Gruppen verbinden.
+    if (part && y && new Set(part).size > 1) for (let i = 0; i < 10; i++) {
+      let best = null;
+      for (const k of open.keys()) { const [x, z] = k.split(',').map(Number); if (this.stud.has(k2(y, x * 2 + 1, z * 2 + 1))) for (const o of options(x, z, true)) if (!best || o[0] > best[0]) best = o; }
+      if (!best) break;
+      const a = best[1], [w, d] = size(a.p, a.r), ids = [...new Set(this.held(a).map((i) => part[i]))];
+      part.forEach((g, i) => { if (ids.includes(g)) part[i] = ids[0]; });
+      this.add(a); for (let i = 0; i < w; i++) for (let j = 0; j < d; j++) open.delete(`${a.x + i},${a.z + j}`);
+    }
     if (step()) return true;
     this.undo(start);
     return false;
@@ -222,7 +278,9 @@ const PLANS = {
     else for (const x of [0, 1]) s.extra(['4589', '3062', '6141'], x, y, x, 'rand');
   }
 };
+Object.assign(PLANS, BIG);
 export const KINDS = Object.keys(PLANS);
+export const isBig = (kind) => kind in BIG;
 
 /* ---------- Prüfung, unabhängig vom Entwerfen ---------- */
 /** Liefert eine Liste von Fehlern. Leer heißt: baubar und stabil verbunden. */
@@ -256,8 +314,17 @@ const LOOKS = [
   { wand: 'beige', dach: 'dunkelrot', rand: 'dunkelbeige', unten: 'dunkelbraun' }, { wand: 'hellgrau', dach: 'dunkelblau', rand: 'dunkelgrau', unten: 'schwarz' },
   { wand: 'rot', dach: 'schwarz', rand: 'weiss', unten: 'dunkelgrau' }, { wand: 'mittelblau', dach: 'orange', rand: 'weiss', unten: 'dunkelgrau' }, { wand: 'rosa', dach: 'lila', rand: 'weiss', unten: 'hellgrau' }
 ];
+// Für die großen Modelle eigene Farbwelten, wenn die Farben frei sind.
+const KIND_LOOKS = {
+  burg: [{ wand: 'hellgrau', dach: 'dunkelrot', rand: 'dunkelgrau' }, { wand: 'beige', dach: 'blau', rand: 'dunkelbeige' }, { wand: 'dunkelgrau', dach: 'dunkelblau', rand: 'hellgrau' }],
+  villa: [{ wand: 'beige', dach: 'dunkelrot', rand: 'weiss' }, { wand: 'gelb', dach: 'blau', rand: 'weiss' }, { wand: 'weiss', dach: 'rot', rand: 'hellgrau' }, { wand: 'mittelblau', dach: 'dunkelgrau', rand: 'weiss' }],
+  lkw: [{ wand: 'rot', rand: 'weiss', dach: 'rot', unten: 'dunkelgrau' }, { wand: 'blau', rand: 'hellgrau', dach: 'gelb', unten: 'schwarz' }, { wand: 'gelb', rand: 'weiss', dach: 'blau', unten: 'dunkelgrau' }],
+  schiff: [{ rand: 'gelb', dach: 'rot' }, { rand: 'rot', dach: 'gelb' }, { rand: 'dunkelbraun', dach: 'schwarz' }],
+  flugzeug: [{ wand: 'weiss', rand: 'hellgrau', dach: 'blau', unten: 'dunkelgrau' }, { wand: 'gelb', rand: 'weiss', dach: 'rot', unten: 'schwarz' }, { wand: 'rot', rand: 'weiss', dach: 'dunkelblau', unten: 'dunkelgrau' }],
+  dino: [{ wand: 'gruen', dach: 'hellgruen' }, { wand: 'mittelblau', dach: 'orange' }, { wand: 'orange', dach: 'dunkelbraun' }, { wand: 'lila', dach: 'rosa' }]
+};
 function look(stock, rand, kind) {
-  const s = { boden: 'gruen', fenster: 'weiss', kamin: 'dunkelgrau', blume0: 'rot', blume1: 'gelb', glas: 'hellblau', reifen: 'schwarz', licht: 'gelb', bremse: 'rot', ...LOOKS[(rand() * LOOKS.length) | 0] };
+  const s = { boden: 'gruen', fenster: 'weiss', kamin: 'dunkelgrau', blume0: 'rot', blume1: 'gelb', glas: 'hellblau', reifen: 'schwarz', licht: 'gelb', bremse: 'rot', gelaender: 'weiss', rumpf: 'braun', deck: 'beige', mast: 'dunkelbraun', segel: 'weiss', auge: 'schwarz', ...LOOKS[(rand() * LOOKS.length) | 0], ...(KIND_LOOKS[kind] && KIND_LOOKS[kind][(rand() * KIND_LOOKS[kind].length) | 0]) };
   // Hauptfarben danach wählen, wovon wirklich viel da ist.
   const many = (test) => { const n = {}; for (const P of PARTS) if (test(P)) for (const [c, k] of Object.entries(stock[P.id] ?? {})) if (c !== ANY && !isClear(c)) n[c] = (n[c] ?? 0) + k * P.w * P.d; return Object.entries(n).sort((a, b) => b[1] * (0.6 + rand() * 0.4) - a[1] * (0.6 + rand() * 0.4)); };
   const w = many((P) => P.gen === 'box' && P.h === 3)[0], d = many((P) => P.gen === 'slope').find(([c]) => c !== w?.[0]);
@@ -267,20 +334,36 @@ function look(stock, rand, kind) {
   return s;
 }
 
-/** Ein Versuch. null, wenn es mit diesem Zufall nicht klappt. */
-export function attempt({ kind, size: n, stock, free, seed }) {
-  const rand = rng(seed), s = new Site(stock, look(stock, rand, kind), !!free, rand);
-  if (PLANS[kind](s, n, rand)) return null;
-  const pieces = s.pieces.map((a, i) => [a, i]).sort(([a, i], [b, j]) => a.y - b.y || i - j).map(([a]) => a);
-  return check(pieces, free ? null : stock).length ? null : { kind, size: n, seed, pieces };
+/** Zum Nachsehen beim Testen: bekommt den Grund, warum ein Versuch scheitert. */
+let trace = null;
+export const setTrace = (f) => (trace = f);
+// Diese Modelle werden gespiegelt, damit Bug und Kopf auf dem Bild nach vorn zeigen.
+const FLIP = new Set(['schiff', 'dino']);
+/** Ein Versuch, in Häppchen. null, wenn es mit diesem Zufall nicht klappt. */
+function* tryOnce({ kind, size: n, stock, free, seed }) {
+  const rand = rng(seed), s = new Site(stock, look(stock, rand, kind), !!free, rand); s.big = isBig(kind);
+  const run = PLANS[kind](s, n, rand);
+  const why = run?.next ? yield* run : run;
+  if (why) { trace?.(why, s); return null; }
+  yield;
+  // Was am Ende nicht am großen Ganzen hängt, bleibt weg, wenn es nur Zierde ist.
+  const g = isBig(kind) ? s.groups() : null, count = {};
+  if (g) for (const i of g) count[i] = (count[i] ?? 0) + 1;
+  const main = g && +Object.keys(count).sort((a, b) => count[b] - count[a])[0];
+  if (g && count[main] < g.length * 0.9) { trace?.('lose ' + Object.values(count).sort((a, b) => b - a).slice(0, 4), s); return null; }
+  const pieces = s.pieces.map((a, i) => [a, i]).filter(([, i]) => !g || g[i] === main).sort(([a, i], [b, j]) => a.y - b.y || i - j).map(([a]) => (FLIP.has(kind) ? { ...a, x: -a.x - size(a.p, a.r)[0] } : a));
+  const bad = check(pieces, free ? null : stock);
+  if (bad.length) { trace?.(bad, s); return null; }
+  return { kind, size: n, seed, pieces };
 }
+export function attempt(req) { const g = tryOnce(req); for (;;) { const r = g.next(); if (r.done) return r.value; } }
 /** Bis zu want verschiedene Entwürfe. Gibt zwischendurch die Bedienung frei. */
 export async function generate(req, { ms = 2500, want = 3, stop = () => false } = {}) {
   const out = [], end = performance.now() + ms;
-  let seed = req.seed ?? (Math.random() * 2 ** 31) | 0;
+  let run = null, seed = req.seed ?? (Math.random() * 2 ** 31) | 0;
   while (out.length < want && performance.now() < end && !stop()) {
     const until = performance.now() + 25;
-    while (performance.now() < until && out.length < want) { const m = attempt({ ...req, seed: seed++ }); if (m) out.push(m); }
+    while (performance.now() < until && out.length < want) { run ??= tryOnce({ ...req, seed: seed++ }); const r = run.next(); if (r.done) { run = null; if (r.value) out.push(r.value); } }
     await new Promise((r) => setTimeout(r));
   }
   return out;
