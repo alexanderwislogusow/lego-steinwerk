@@ -46,6 +46,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        current = this;
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(result, new IntentFilter(DONE), Context.RECEIVER_NOT_EXPORTED);
         else registerReceiver(result, new IntentFilter(DONE));
         web = new WebView(this);
@@ -106,11 +107,15 @@ public class MainActivity extends Activity {
 
     private static final String DONE = "app.steinwerk.UPDATE";
     private static final long PAUSE = 30 * 60 * 1000L;
-    private volatile File ready;
-    private volatile boolean busy;
-    private boolean visible, asked, quiet = true;
-    private volatile long looked;
-    private volatile int tries;
+    // Gemeinsam für alle Instanzen: Android baut die Oberfläche manchmal neu
+    // auf, dann darf trotzdem nur einmal geladen und installiert werden.
+    private static volatile File ready;
+    private static volatile boolean busy;
+    private static volatile long looked;
+    private static volatile int tries;
+    private static boolean quiet = true;
+    private static volatile MainActivity current;
+    private boolean visible, asked;
     private static final String TAG = "Steinwerk";
 
     private static HttpURLConnection open(String url) throws IOException {
@@ -124,6 +129,13 @@ public class MainActivity extends Activity {
     private static void copy(InputStream in, OutputStream out) throws IOException {
         byte[] b = new byte[65536];
         for (int n; (n = in.read(b)) > 0; ) out.write(b, 0, n);
+    }
+
+    private interface Task { void run(MainActivity m); }
+
+    private static void onCurrent(Task t) {
+        MainActivity m = current;
+        if (m != null) m.runOnUiThread(() -> { if (!m.isDestroyed()) t.run(m); });
     }
 
     /** Neueste Version laut Weiterleitung. Anders als die API ohne Limit je Anschluss. */
@@ -157,17 +169,17 @@ public class MainActivity extends Activity {
                     if (old != null) for (File f : old) f.delete();
                     File part = new File(getCacheDir(), "update-teil");
                     try (InputStream in = open("https://github.com/" + BuildConfig.REPO + "/releases/download/" + tag + "/steinwerk.apk").getInputStream(); OutputStream out = new FileOutputStream(part)) { copy(in, out); }
-                    if (!part.renameTo(done)) return;
+                    if (!part.renameTo(done)) throw new IOException("Umbenennen ging nicht");
                 }
                 ready = done;
                 tries = 0;
                 Log.i(TAG, "Bereit: " + tag);
-                runOnUiThread(() -> { tell(); if (!visible) installQuietly(); });
+                onCurrent(m -> { m.tell(); if (!m.visible) m.installQuietly(); });
             } catch (Exception e) {
                 // Offline oder gestört: erst ein paar Mal bald, dann beim nächsten Öffnen.
                 Log.w(TAG, "Suche fehlgeschlagen: " + e);
                 looked = 0;
-                if (++tries <= 4) web.postDelayed(() -> { if (visible) look(); }, tries * 10000L);
+                if (++tries <= 4) onCurrent(m -> m.web.postDelayed(() -> { if (m.visible) m.look(); }, tries * 10000L));
             } finally {
                 busy = false;
             }
@@ -305,6 +317,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (current == this) current = null;
         unregisterReceiver(result);
         web.destroy();
         super.onDestroy();
