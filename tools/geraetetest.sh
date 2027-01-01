@@ -23,6 +23,9 @@ adb logcat -d > bilder/log.txt
 adb shell am start -W -n $P/.MainActivity; sleep 25; bild danach
 grep -E "FATAL|AndroidRuntime|chromium.*(ERROR|Uncaught)|PackageInstallerSession| Steinwerk *:" bilder/log.txt | head -30
 kill $MESS 2>/dev/null
+# Warum ist die App beendet worden?
+adb logcat -d -b all | grep -E "am_(kill|proc_died|crash|anr|proc_start).*$P|Killing [0-9]+:$P|Process $P.*died|ANR in|Fatal signal|F DEBUG|WIN DEATH.*$P|force.?stop.*$P|lowmemorykiller" | cut -c1-260 | head -60 | sed 's/^/GRUND /'
+adb shell dumpsys activity exit-info $P | grep -E "timestamp|reason|description|process=" | head -24 | sed 's/^/ENDE /'
 sudo dmesg | grep -iE "qemu|oom|killed|segfault" | tail -5 | sed "s/^/KERN /"
 # Keine lesbare Nummer (Simulator abgestürzt) ist auch ein Fehler.
 [ "${V:-0}" -gt 1 ]
