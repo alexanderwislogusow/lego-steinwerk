@@ -460,7 +460,8 @@ export const setTrace = (f) => (trace = f);
 const FLIP = new Set(['schiff', 'dino']);
 /** Ein Versuch, in Häppchen. null, wenn es mit diesem Zufall nicht klappt. */
 function* tryOnce({ kind, size: n, stock, free, seed, color, style, idea }) {
-  const rand = rng(seed), s = new Site(stock, look(stock, rand, kind, color), !!free, rand); s.style = style; s.idea = idea; s.pure = kind in FIGURES; // bei kleinen Formen zählt die Farbe mehr als große Steine
+  const rand = rng(seed), s = new Site(stock, look(stock, rand, kind, color), !!free, rand); s.style = style; s.idea = idea; s.even = !!idea && seed % 4 !== 3; // jeder vierte Versuch ohne Schrägen, falls sie nicht halten
+  s.pure = kind in FIGURES; // bei kleinen Formen zählt die Farbe mehr als große Steine
   s.big = isBig(kind); s.flip = FLIP.has(kind);
   // Klein gibt es manches von Hand entworfen. Fehlen dafür Steine, springt die freie Form ein.
   let hand = kind in HAND && n === 0 && !style; if (hand && build(s, kind, rand, apart)) { s.undo(0); hand = false; }

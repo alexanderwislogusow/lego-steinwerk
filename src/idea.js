@@ -54,6 +54,9 @@ Regeln:
 }
 
 /** Nachbessern im selben Chat. */
+/** Gemini sieht das gebaute Ergebnis und prüft es selbst. */
+export const review = (wish, stock, old, name) => `${again(wish, stock, old, name, 'Schau dir das Bild kritisch an. Erkennt jemand, der den Wunsch nicht kennt, sofort das Motiv? Prüfe Umriss, Proportionen, Farben, Gesicht und ob etwas Wichtiges fehlt oder verdeckt ist. Ändere nur, was das Modell wirklich besser macht, und behalte, was gut ist.')}
+Nur wenn es nichts zu verbessern gibt, antworte stattdessen mit dem einen Wort: passt`;
 /** Nachbessern in einem Zug: mit Auftrag, alter Liste und Bild. */
 export const again = (wish, stock, old, name, note) => `${order(wish, stock)}
 

@@ -9,7 +9,7 @@ import { store, save, take } from './store.js';
 import { cleanNr, findSet, known, apply, fresher } from './sets.js';
 import { searchSets } from './names.js';
 import { readWish } from './wish.js';
-import { order, better, again, readIdea } from './idea.js';
+import { order, better, again, review, readIdea } from './idea.js';
 import * as ai from './gemini.js';
 import { show, pic } from './view.js';
 import * as sound from './sound.js';
@@ -335,12 +335,34 @@ function waiting(text) {
 }
 /** Fragt Gemini direkt und baut die Antwort gleich. */
 async function direct(text, shot) {
+  second?.abort(); second = null;
   const w = waiting(store.deep ? 'Gemini denkt gründlich nach' : 'Gemini denkt nach');
   try {
     const t = await ai.ask(text, { shot, stop: w.stop, deep: store.deep }); if (w.stop.aborted) return; w.done();
     const r = readIdea(t); if (!r.parts.some((g) => g.kind !== 'punkt')) return toast('Mit dieser Antwort konnte ich nichts bauen. Versuch es noch einmal.');
-    answer = t; r.name ||= about.slice(0, 40); await invent(r);
+    answer = t; r.name ||= about.slice(0, 40); if (await invent(r)) polish(r, t);
   } catch (e) { if (w.stop.aborted) return; w.done(); toast(e.shown ? e.message : 'Das hat nicht geklappt. Versuch es noch einmal.'); if (e.bad) connect(); }
+}
+/** Zusammenspiel: Gemini sieht im Hintergrund, was Steinwerk gebaut hat, und bessert einmal nach. */
+let second = null;
+async function polish(idea, old) {
+  const set = ideas, first = set[0], size = first.size ?? big, job = second = new AbortController(), here = () => second === job && ideas === set, say = (t) => { const e = $('#polish'); if (e && here()) e.textContent = t; };
+  say('Gemini schaut sich das Ergebnis an.');
+  try {
+    const t = await ai.ask(review(about || first.title, store.stock, old.slice(0, 8000), idea.name), { shot: still(first.pieces, 640, 640), stop: job.signal, deep: store.deep }); if (!here()) return;
+    const r = readIdea(t); if (!r.parts.some((g) => g.kind !== 'punkt')) return say(/passt/i.test(t) ? 'Gemini findet: Das passt so.' : '');
+    r.name ||= idea.name; say('Steinwerk baut die verbesserte Fassung.');
+    const [m] = await generate({ kind: 'idee', size, stock: store.stock, free, idea: r.parts }, { ms: 6000, stop: () => !here() }); if (!here()) return;
+    if (!m) return say('');
+    const { kept, off, ...bare } = m; set.push({ ...bare, title: r.name || first.title, idea: r, text: t, tag: 'Verbessert' }); say('');
+    if ($('#mend') || $('#more')) { picks(shown); toast('Gemini hat nachgebessert. Tippe oben auf „Verbessert“.'); }
+  } catch { say(''); } finally { if (second === job) second = null; }
+}
+/** Auswahl der Entwürfe oben rechts. */
+let shown = 0;
+function picks(i) {
+  const e = $('#picks'); if (!e) return; e.innerHTML = ideas.map((m, j) => `<button data-j="${j}" aria-pressed="${i === j}" aria-label="Entwurf ${j + 1}${m.tag ? `, ${m.tag}` : ''}">${m.tag ?? j + 1}</button>`).join('');
+  e.hidden = ideas.length < 2; for (const b of all('button', e)) b.onclick = () => { sound.click(); model(+b.dataset.j); };
 }
 /** Den eigenen Schlüssel eintragen, prüfen oder löschen. */
 function connect(then = () => {}) {
@@ -348,7 +370,7 @@ function connect(then = () => {}) {
   dialog(`<h3>Gemini verbinden</h3><p>Dafür brauchst du einen eigenen Schlüssel von Google:</p><ol class="how"><li>Tippe auf „Schlüssel holen“ und melde dich bei Google an.</li><li>Erstelle dort einen API-Schlüssel und kopiere ihn.</li><li>Füg ihn hier ein.</li></ol>
   <input id="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Schlüssel" placeholder="${has ? 'Schlüssel ist eingetragen' : 'Schlüssel hier einfügen'}"><p id="keysay" role="status"></p>
   <div class="row"><a class="flat" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Schlüssel holen</a><button class="flat" id="keep-key">Prüfen und speichern</button>${has ? '<button class="flat" id="drop-key">Schlüssel löschen</button>' : ''}<button class="flat close">Schließen</button></div>
-  <p class="fine">Der Schlüssel bleibt auf diesem Handy und geht nur an Google. Gib ihn niemandem. Ohne hinterlegte Zahlung ist die Nutzung bei Google kostenlos, aber begrenzt, und Google darf die Anfragen zum Verbessern seiner Dienste auswerten. Gesendet werden dein Wunsch, deine häufigsten Farben und beim Verbessern ein Bild des Modells.</p>`);
+  <p class="fine">Der Schlüssel bleibt auf diesem Handy und geht nur an Google. Gib ihn niemandem. Ohne hinterlegte Zahlung ist die Nutzung bei Google kostenlos, aber begrenzt, und Google darf die Anfragen zum Verbessern seiner Dienste auswerten. Gesendet werden dein Wunsch, deine häufigsten Farben und zum Nachbessern ein Bild des Modells. Jeder Entwurf braucht zwei Anfragen.</p>`);
   const say = $('#keysay', sheet), put = $('#keep-key', sheet);
   put.onclick = async () => {
     const k = $('#key', sheet).value.replace(/\s+/g, ''); if (k.length < 20 || !/^[\x21-\x7e]+$/.test(k)) { say.className = 'bad'; say.textContent = 'Das sieht nicht nach einem Schlüssel aus.'; return; }
@@ -366,7 +388,7 @@ function gemini() {
   <h3>Wie groß?</h3><div class="seg" id="size">${SIZES.map((t, i) => `<button data-n="${i}">${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}</div>
   <h3>Mit welchen Steinen?</h3><div class="seg" id="free"><button data-f="">Nur mit meinen</button><button data-f="1">Fehlende aufschreiben</button></div>
   ${live ? '<h3>Wie lange nachdenken?</h3><div class="seg" id="deep"><button data-d="">Schnell</button><button data-d="1">Gründlich, dauert länger</button></div>' : ''}</div>
-  <div class="dock"><p>${live ? 'Gemini entwirft, Steinwerk baut und prüft.' : 'Gefällt es dir nicht? Sag Gemini, was anders werden soll, und füg die neue Antwort ein.'}</p><button class="brick red" id="go">Entwerfen</button></div></div>`, design);
+  <div class="dock"><p>${live ? 'Gemini entwirft, Steinwerk baut, Gemini bessert nach.' : 'Gefällt es dir nicht? Sag Gemini, was anders werden soll, und füg die neue Antwort ein.'}</p><button class="brick red" id="go">Entwerfen</button></div></div>`, design);
   const field = $('#about'), box = $('#answer'), heard = $('#heard'); field.value = about; box.value = answer; field.oninput = () => { about = field.value; $('#full').hidden = true; };
   const read = () => {
     answer = box.value; const r = readIdea(answer), ok = r.parts.some((g) => g.kind !== 'punkt'); heard.className = ok || !answer.trim() ? '' : 'bad';
@@ -400,10 +422,14 @@ async function invent(idea = null) {
   else for (const n of [big, ...[2, 1, 0].filter((k) => k < big), ...[1, 2].filter((k) => k > big)]) { r = await generate({ kind: 'idee', size: n, stock: store.stock, free, idea: idea.parts }, { ms: 7000, stop: () => off }); if (r.length || off) { size = n; break; } }
   await pause;
   if (off) return;
-  if (!r.length) { w.remove(); return toast(free ? 'Das hat diesmal nicht geklappt. Versuch es noch einmal.' : 'Dafür reichen deine Steine nicht. Nimm eine andere Größe oder „Fehlende aufschreiben“.'); }
-  ideas = r.map(({ kept, off, ...m }) => ({ ...m, title: idea ? idea.name || 'Meine Idee' : TYPES[m.kind], ...(idea && { idea }) })); sound.hooray(); model(0);
+  // Kennt Steinwerk das Motiv selbst, kommt ein eigener Entwurf dazu.
+  const own = idea && r.length ? readWish(about || idea.name || '') : null, extra = own?.kind && !own.more ? await generate({ kind: own.kind, size, stock: store.stock, free, color: own.color, style: own.style }, { ms: 2500, want: 1, stop: () => off }) : [];
+  if (off) return;
+  if (!r.length) { w.remove(); toast(free ? 'Das hat diesmal nicht geklappt. Versuch es noch einmal.' : 'Dafür reichen deine Steine nicht. Nimm eine andere Größe oder „Fehlende aufschreiben“.'); return false; }
+  ideas = (extra.length ? r.slice(0, 2) : r).map(({ kept, off, ...m }) => ({ ...m, title: idea ? idea.name || 'Meine Idee' : TYPES[m.kind], size, ...(idea && { idea, text: answer }) })); for (const { kept, off, ...m } of extra) ideas.push({ ...m, title: TYPES[m.kind], mix: idea, tag: 'Steinwerk' }); sound.hooray(); model(0);
   if (size !== big) toast(`In ${SIZES[big]} ging es nicht, deshalb ist es jetzt ${SIZES[size]}.`); else if (r[0].kept < 0.85) toast('Ein Teil der Idee hätte nicht gehalten und fehlt deshalb.');
   else if (size && r[0].off > 0.15) toast('Von der richtigen Farbe fehlen dir Steine. Kleiner wird es einfarbiger.');
+  return true;
 }
 
 /* ---------- Modell ---------- */
@@ -414,12 +440,13 @@ function lots(pieces, idx = pieces.map((_, i) => i)) {
 }
 const label = (l) => (l.any ? 'Farbe egal' : colorName(l.c));
 function model(i, saved = null) {
+  shown = i;
   const m = saved ?? ideas[i], lack = missing(m.pieces, store.stock), short = lack.reduce((a, l) => a + l.n, 0);
-  page(`<div class="world">${SKY}<div class="stage"></div></div><div class="hud"><div class="head">${BACK}<div><h2>${esc(m.title)}</h2><p>${m.pieces.length} Teile. ${short ? `Dir ${short === 1 ? 'fehlt' : 'fehlen'} noch ${short}.` : 'Du hast alles da.'}</p></div>
-  ${!saved && ideas.length > 1 ? `<div class="seg" style="flex:none;pointer-events:auto">${ideas.map((_, j) => `<button data-j="${j}" aria-pressed="${i === j}" aria-label="Entwurf ${j + 1}">${j + 1}</button>`).join('')}</div>` : ''}</div>
-  <div class="foot row"><button class="brick red" id="build">Nachbauen</button><button class="flat" id="bom">Teileliste</button>${saved ? '<button class="flat" id="del">Löschen</button>' : '<button class="flat" id="keep">Merken</button><button class="flat" id="more">Neu entwerfen</button>'}${m.idea ? '<button class="flat" id="mend">Mit Gemini verbessern</button>' : ''}</div></div>`, saved ? savedList : m.idea ? gemini : design);
+  page(`<div class="world">${SKY}<div class="stage"></div></div><div class="hud"><div class="head">${BACK}<div><h2>${esc(m.title)}</h2><p>${m.pieces.length} Teile. ${short ? `Dir ${short === 1 ? 'fehlt' : 'fehlen'} noch ${short}.` : 'Du hast alles da.'}${totalAll(store.stock) ? '' : ' Es sind noch keine Steine eingetragen.'}</p><p id="polish" role="status"></p></div>
+  ${saved ? '' : '<div class="seg" id="picks" style="flex:none;pointer-events:auto" hidden></div>'}</div>
+  <div class="foot row"><button class="brick red" id="build">Nachbauen</button><button class="flat" id="bom">Teileliste</button>${saved ? '<button class="flat" id="del">Löschen</button>' : '<button class="flat" id="keep">Merken</button><button class="flat" id="more">Neu entwerfen</button>'}${m.idea ? '<button class="flat" id="mend">Mit Gemini verbessern</button>' : ''}</div></div>`, saved ? savedList : m.idea || m.mix ? gemini : design);
+  if (!saved) picks(i); if (!saved && second) $('#polish').textContent = 'Gemini arbeitet noch an einer besseren Fassung.';
   stage($('.stage'), m.pieces, { spin: true, lift: 0.05, plate: true });
-  for (const b of all('.seg button')) b.onclick = () => { sound.click(); model(+b.dataset.j); };
   $('#build').onclick = () => { sound.click(); build(m, () => model(i, saved)); };
   $('#bom').onclick = () => {
     sound.click(); const o = $('.bom'); if (o) return o.remove();
@@ -431,12 +458,12 @@ function model(i, saved = null) {
   if (saved) { let sure = false; $('#del').onclick = (e) => { if (!sure) { sure = true; e.target.textContent = 'Wirklich löschen?'; return; } store.saved = store.saved.filter((s) => s !== saved); keep(); savedList(); }; } else {
     const k = $('#keep'), done = () => { k.textContent = 'Gemerkt'; k.disabled = true; };
     if (store.saved.some((s) => s.seed === m.seed && s.pieces === m.pieces)) done();
-    k.onclick = () => { const { idea, ...bare } = m, name = m.title, nr = store.saved.filter((s) => s.kind === m.kind && (!idea || s.title.startsWith(name + ' '))).length + 1; store.saved.unshift({ ...bare, id: Date.now(), title: `${name} ${nr}`, shot: still(m.pieces, 320, 240) }); if (save()) { sound.snap(); done(); toast(`Gemerkt als ${name} ${nr}.`); } else { store.saved.shift(); toast('Der Speicher ist voll. Lösch erst ein altes Modell.'); } };
-    $('#more').onclick = () => { sound.click(); invent(m.idea); };
+    k.onclick = () => { const { idea, mix, tag, text, ...bare } = m, name = m.title, nr = store.saved.filter((s) => s.kind === m.kind && (!idea || s.title.startsWith(name + ' '))).length + 1; store.saved.unshift({ ...bare, id: Date.now(), title: `${name} ${nr}`, shot: still(m.pieces, 320, 240) }); if (save()) { sound.snap(); done(); toast(`Gemerkt als ${name} ${nr}.`); } else { store.saved.shift(); toast('Der Speicher ist voll. Lösch erst ein altes Modell.'); } };
+    $('#more').onclick = () => { sound.click(); second?.abort(); second = null; invent(m.idea ?? m.mix ?? null); };
     if (m.idea) $('#mend').onclick = () => {
       const live = ai.possible() && ai.key();
       sound.click(); dialog(`<h3>Was soll anders werden?</h3><textarea id="note" aria-label="Was soll anders werden?" placeholder="zum Beispiel: kürzere Ohren, längerer Schwanz"></textarea>${live ? '<p>Gemini bekommt dazu ein Bild von diesem Entwurf.</p><div class="row"><button class="flat" id="now">Verbessern</button><button class="flat close">Schließen</button></div>' : '<p>Mach am besten vorher ein Bildschirmfoto vom Modell und häng es bei Gemini im selben Chat mit an. Dann sieht Gemini, was herausgekommen ist.</p>'}<div class="row"${live ? ' hidden' : ''}><button class="flat" id="fix">Text kopieren</button><a class="flat" href="https://gemini.google.com/app" target="_blank" rel="noopener noreferrer">Gemini öffnen</a><button class="flat" id="paste">Neue Antwort einfügen</button><button class="flat close">Schließen</button></div>`);
-      if (live) $('#now', sheet).onclick = () => { const n = $('#note', sheet).value; sheet.close(); sound.click(); direct(again(about || m.title, store.stock, answer.slice(0, 8000), m.idea.name, n), still(m.pieces, 640, 640)); };
+      if (live) $('#now', sheet).onclick = () => { const n = $('#note', sheet).value; sheet.close(); sound.click(); direct(again(about || m.title, store.stock, (m.text ?? answer).slice(0, 8000), m.idea.name, n), still(m.pieces, 640, 640)); };
       $('#fix', sheet).onclick = async () => { const n = $('#note', sheet), t = better(m.idea.name, n.value); try { await navigator.clipboard.writeText(t); $('#fix', sheet).textContent = 'Kopiert'; } catch { n.value = t; n.select(); $('#fix', sheet).textContent = 'Markierten Text kopieren'; } };
       $('#paste', sheet).onclick = () => { answer = ''; gemini(); const a = $('#answer'); a.scrollIntoView({ block: 'center' }); a.focus(); };
     };
@@ -511,7 +538,7 @@ function info() {
   <h3>Gut zu wissen</h3><p>Die App prüft bei jedem Entwurf, dass nichts schwebt, nichts ineinander steckt und alles zusammenhängt. Wie fest es in echt hält, zeigt erst der Aufbau.</p>
   <p>„Farbe egal“ heißt: Nimm irgendeine Farbe, die du davon hast. Auf dem Bildschirm siehst du dann nur einen Vorschlag.</p>
   <p>Deine Steine und Modelle bleiben auf diesem Gerät. Ins Internet geht die App, um neue Versionen zu holen, und wenn du Gemini verbindest, für deine Entwürfe dort. Die installiert sie selbst, sobald du sie verlässt.</p>
-  <p>An Gemini gehen nur dein Wunsch, die Farben, von denen du viel hast, und beim Verbessern ein Bild des Modells.</p>
+  <p>An Gemini gehen nur dein Wunsch, die Farben, von denen du viel hast, und zum Nachbessern ein Bild des Modells.</p>
   <p>Die Teilelisten der Sets kommen von Rebrickable.com und stecken in der App. Seltene Farben ordne ich der ähnlichsten zu. Zwei kleine Felgen und ein Radhalter zählen zusammen als ein Radteil.</p>
   <p>Steinwerk ist ein privates Fan-Projekt, alles hier ist selbst gezeichnet. LEGO ist eine Marke der LEGO Gruppe, die dieses Projekt weder unterstützt noch autorisiert hat.</p><p>Version ${__BUILD__ || 'Vorschau'}</p></div></div></div>`);
   const s = () => ($('#snd').textContent = store.sound ? 'Ton ausschalten' : 'Ton einschalten'); s();

@@ -103,3 +103,5 @@ input[type=number],textarea{border:var(--line);border-radius:5px;min-height:48px
 a.flat{color:var(--ink);text-decoration:none;display:inline-flex;align-items:center}#note{min-height:90px;margin-bottom:12px}
 #key{width:100%;min-height:52px;padding:8px 14px;font:500 18px/1.2 Rubik,sans-serif;border:2px solid #9fb2bd;border-radius:5px;background:#fff;color:var(--ink);user-select:text;-webkit-user-select:text}.how{margin:0 0 12px;padding-left:22px}.how li{margin-bottom:6px}#keysay{min-height:24px;margin:8px 0}.fine{font-size:14px;margin-top:14px}.row[hidden],button[hidden]{display:none}
 .wait .clock{margin:-12px 0 0;font-variant-numeric:tabular-nums}
+#polish{font-size:14px;margin-top:4px}#polish:empty{display:none}#picks[hidden]{display:none}
+#picks{max-width:100%}#picks button{width:auto;min-width:44px;flex:1 0 auto;padding-inline:11px}@media(max-width:350px){#picks button{font-size:13px;padding-inline:8px}}

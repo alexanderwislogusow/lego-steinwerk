@@ -2,7 +2,7 @@
 // beschrieben, in Lagen von einem Stein Höhe. shape() legt daraus Steine.
 // x, z in Noppen, i in Lagen. Vorn ist -z, seitlich gesehene Modelle schauen nach -x.
 import { put } from './plans.js';
-import { size } from './engine.js';
+import { size, apart } from './engine.js';
 import { PARTS, PART, COLORS, isClear } from './catalog.js';
 import { bounds } from './idea.js';
 const key = (x, z) => `${x},${z}`, xz = (k) => k.split(',').map(Number), UP = 1.2;
@@ -306,6 +306,21 @@ function prop(rows) {
   }
   return rows;
 }
+/** Glättet Stufen mit Schrägsteinen: außen schräg, hinten unter der nächsten Lage eingeklemmt. */
+const SLOPES = [['3037', 4], ['3038', 3], ['3039', 2], ['3040', 1]].filter(([p]) => PARTS.some((q) => q.id === p));
+const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+function smooth(s, i, y, rows, far, solid) {
+  const m = rows[i], up = rows[i + 1]; if (!up) return;
+  const fits = (x, z, r) => { const k = key(x, z), [dx, dz] = DIRS[r], b = key(x - dx, z - dz), role = m.get(k); return solid.has(k) && solid.has(b) && role === m.get(b) && !far[i].get(k) && !far[i].get(b) && !up.has(k) && up.has(b) && !m.has(key(x + dx, z + dz)) && !SIDES.some(([p, q]) => far[i].get(key(x + p, z + q))) ? role : null; };
+  for (const [p, w] of SLOPES) for (const k of [...solid.keys()]) for (let r = 0; r < 4; r++) {
+    const [x, z] = xz(k), side = r % 2 ? [0, 1] : [1, 0], role = fits(x, z, r); if (!role) continue;
+    let ok = true; for (let t = 1; ok && t < w; t++) ok = fits(x + side[0] * t, z + side[1] * t, r) === role; if (!ok) continue;
+    const c = s.color(p, role); if (!c || (!s.free && apart(c.c, s.scheme[role] ?? role) > 0.12)) continue;
+    const a = { p, c: c.c, x: r === 1 ? x - 1 : x, y, z: r === 2 ? z - 1 : z, r, o: role, ...(c.any && { any: true }) }; if (y && !s.held(a).length) continue;
+    s.add(a); for (let t = 0; t < w; t++) { const X = x + side[0] * t, Z = z + side[1] * t; solid.delete(key(X, Z)); solid.delete(key(X - DIRS[r][0], Z - DIRS[r][1])); }
+    break;
+  }
+}
 function* idee(s, n) {
   const { rows: raw, dots, marks } = voxels(s.idea, [11, 16, 23][n]), total = raw.reduce((a, m) => a + m.size, 0), rows = prop(gather(raw)), far = bear(rows);
   if (!rows.length) return 'leer';
@@ -337,6 +352,7 @@ function* idee(s, n) {
       if (i && lo.has(k) && rows[i + 1]?.get(k) === role && rows[i + 2]?.get(k) === role && deep(x, z) && !flare(x, z) && !(((x % 6) + 6) % 6 < 2 && ((z % 6) + 6) % 6 < 2)) continue;
       solid.set(k, { role });
     }
+    if (s.even && !(s.base && !i)) smooth(s, i, y, rows, far, solid);
     if (solid.size && !(yield* put(s, y, 3, solid))) return 'koerper';
     const had = s.pieces.length; let ok = true; for (let q = 0; ok && q < 3; q++) if (plates[q].size) ok = !!(yield* put(s, y + q, 1, plates[q]));
     // Zu wenig Platten: Dann eben Steine, mit kürzerem Überhang.
