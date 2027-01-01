@@ -11,7 +11,9 @@ android {
         targetSdk 34
         versionCode build
         versionName "1.${build}"
+        buildConfigField 'String', 'REPO', "\"${System.getenv('GITHUB_REPOSITORY') ?: ''}\""
     }
+    buildFeatures { buildConfig true }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17

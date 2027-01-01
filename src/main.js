@@ -17,8 +17,8 @@ const BACK = '<button class="back" aria-label="Zurück"><svg viewBox="0 0 24 24"
 const TYPES = { haus: 'Haus', turm: 'Turm', auto: 'Auto', totem: 'Totem' };
 // Eigener Schriftzug: jeder Buchstabe ist ein Stein.
 const LOGO = `<h1 class="logo" aria-label="Steinwerk">${[...'Steinwerk'].map((l, i) => `<span aria-hidden="true" class="l${i % 4}">${l}</span>`).join('')}</h1>`;
-const cloud = (x, y, s) => `<g transform="translate(${x} ${y}) scale(${s})"><path d="M0 40h150v-22h-22V0H64v14H34v10H0z"/></g>`;
-const SKY = `<svg class="sky" viewBox="0 0 1200 760" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><g fill="#fff" opacity=".9">${cloud(520, 90, 1)}${cloud(980, 190, 0.8)}${cloud(760, 40, 0.55)}</g><path fill="#62b6e8" d="M0 520h120v-40h120v-40h140v40h100v40h160v-60h120v-40h160v40h100v40h180v300H0z"/><path fill="#3f9b3c" d="M0 600h200v-30h260v30h300v-30h240v30h200v160H0z"/></svg>`;
+const cloud = (x, y, s) => `<g transform="translate(${x} ${y}) scale(${s})"><path fill="#cfeafa" d="M0 52h150v-22h-22V12H64v14H34v10H0z"/><path fill="#fff" d="M0 40h150v-22h-22V0H64v14H34v10H0z"/><path fill="#fff" d="M72-6h14v8H72zM100-6h14v8h-14zM8 18h14v8H8z"/></g>`;
+const SKY = `<svg class="sky" viewBox="0 0 1200 760" preserveAspectRatio="xMidYMin slice" aria-hidden="true">${cloud(140, 170, 1)}${cloud(900, 130, 1.15)}${cloud(560, 210, 0.6)}${cloud(350, 120, 0.5)}</svg>`;
 const SIZES = ['klein', 'mittel', 'groß'];
 
 let leave = () => {}, goBack = home, views = [];
@@ -45,13 +45,26 @@ function still(pieces, w = 360, h = 360) {
   try { const v = show(el, pieces, { still: true }), u = v.picture?.() ?? ''; v.dispose(); return u; } catch { return ''; } finally { el.remove(); }
 }
 
+/** Die kleine Stadt auf dem Startbild, ganz aus Steinen. */
+let city;
+function town() {
+  if (city) return city;
+  const put = (list, x, z, y = 0) => list.map((a) => ({ ...a, x: a.x + x, z: a.z + z, y: a.y + y }));
+  const one = (p, c, x, y, z, r = 0) => ({ p, c, x, y, z, r });
+  const tree = (x, z, c = 'gruen') => [one('3062', 'braun', x + 1, 0, z + 1), one('3062', 'braun', x + 1, 3, z + 1), one('3031', c, x, 6, z), one('3003', c, x + 1, 7, z + 1), one('3020', c, x, 10, z + 1), one('3022', c, x + 1, 11, z + 1), one('4589', c, x + 1, 12, z + 1)];
+  const bloom = (x, z, c) => [one('3062', 'gruen', x, 0, z), one('6141', c, x, 3, z)];
+  const robot = (x, z) => [one('3004', 'dunkelgrau', x, 0, z, 1), one('3004', 'dunkelgrau', x + 2, 0, z, 1), one('3021', 'hellgrau', x, 3, z), one('3002', 'rot', x, 4, z), one('3002', 'rot', x, 7, z), one('3005', 'hellgrau', x - 1, 7, z), one('3005', 'hellgrau', x + 3, 7, z), one('3710', 'rot', x - 1, 10, z), one('3022', 'hellgrau', x + 1, 10, z + 1), one('3941', 'gelb', x + 0.5, 11, z), one('4032', 'blau', x + 0.5, 14, z), one('4589', 'blau', x + 1, 15, z + 0.5)];
+  const paint = (l, m) => l.map((a) => ({ ...a, c: m[a.c] ?? a.c }));
+  const car = (sample('auto', 1) ?? []);
+  return (city = [...put(paint(sample('haus', 1), { weiss: 'weiss' }), -2, 0), ...put(paint(sample('turm', 1), { gelb: 'hellgrau', weiss: 'rot' }), 10, 5), ...put(car, -3, -8, 0), ...tree(-9, 3), ...tree(-7, 9, 'dunkelgruen'), ...tree(18, 3), ...robot(8, -1), ...bloom(7, 2, 'rot'), ...bloom(-4, -1, 'gelb'), ...bloom(13, -1, 'weiss'), ...bloom(14, 0, 'rot'), ...bloom(-6, 0, 'rosa')]);
+}
+
 /* ---------- Start ---------- */
 function home() {
   const n = totalAll(store.stock);
-  page(`<div class="home">${SKY}<div class="stage" aria-hidden="true"></div><div class="front"><div>${LOGO}<p class="sub">${n ? 'Ich entwerfe Modelle aus den Steinen, die du wirklich hast.' : 'Trag deine Steine ein, dann entwerfe ich dir Modelle dazu.'}</p></div>
-  <div><div class="menu"><button class="brick red" id="new">Neues Modell<small>entwerfen lassen</small></button><button class="brick yellow" id="parts">Meine Steine<small>${n ? many(n, 'Teil', 'Teile') + ' eingetragen' : 'hier geht es los'}</small></button><button class="brick" id="saved">Gemerkte Modelle<small>${store.saved.length || 'noch keine'}</small></button></div>
-  <button class="link" id="info">Einstellungen und Infos</button></div></div></div>`);
-  stage($('.stage'), sample('haus', 1), { spin: true, plate: true });
+  page(`<div class="home world">${SKY}<div class="stage" aria-hidden="true"></div><div class="bar">${LOGO}<button class="flat" id="info">Infos</button></div><div id="news"></div>
+  <div class="menu"><button class="brick red" id="new">Neues Modell<small>entwerfen lassen</small></button><button class="brick yellow" id="parts">Meine Steine<small>${n ? many(n, 'Teil', 'Teile') : 'hier geht es los'}</small></button><button class="brick blue" id="saved">Gemerkt<small>${many(store.saved.length, 'Modell', 'Modelle')}</small></button></div></div>`);
+  stage($('.stage'), town(), { spin: true, plate: true, low: true, zoom: innerWidth < innerHeight ? 0.62 : 0.66, lift: innerWidth < innerHeight ? 0.09 : 0.04, road: [-9, -3] });
   for (const [id, f] of [['new', design], ['parts', parts], ['saved', savedList], ['info', info]]) $('#' + id).onclick = () => { sound.click(); f(); };
   news();
 }
@@ -129,13 +142,13 @@ function lists() {
 let kind = 'haus', big = 0, free = false, ideas = [], picked = false;
 const typePics = {};
 function design() {
-  page(`<div class="page"><div class="bar">${BACK}<h2>Neues Modell</h2></div><div class="body"><h3>Was soll es werden?</h3><div class="pick">${Object.entries(TYPES).map(([k, n]) => `<button data-k="${k}" class="box-${k}"><img src="${(typePics[k] ??= still(sample(k, 0)))}" alt=""><b>${n}</b><small></small></button>`).join('')}</div>
+  page(`<div class="page"><div class="bar">${BACK}<h2>Neues Modell</h2></div><div class="body"><h3>Was soll es werden?</h3><div class="pick">${Object.entries(TYPES).map(([k, n]) => `<button data-k="${k}" class="box-${k}"><i>${sample(k, 0).length}<small>Teile</small></i><img src="${(typePics[k] ??= still(sample(k, 0)))}" alt=""><b>${n}</b><small></small></button>`).join('')}</div>
   <h3>Wie groß?</h3><div class="seg" id="size">${SIZES.map((s, i) => `<button data-n="${i}">${s[0].toUpperCase() + s.slice(1)}</button>`).join('')}</div>
   <h3>Mit welchen Steinen?</h3><div class="seg" id="free"><button data-f="">Nur mit meinen</button><button data-f="1">Fehlende aufschreiben</button></div></div>
   <div class="dock"><p id="say"></p><button class="brick red" id="go">Entwerfen</button></div></div>`);
   const fits = {};
   const draw = () => {
-    for (const b of all('.pick button')) { const k = b.dataset.k; b.setAttribute('aria-pressed', k === kind); const f = fits[k]; $('small', b).textContent = !f ? 'wird geprüft' : f.length ? `geht mit deinen Steinen: ${f.map((i) => SIZES[i]).join(', ')}` : 'dafür fehlen noch Steine'; }
+    for (const b of all('.pick button')) { const k = b.dataset.k; b.setAttribute('aria-pressed', k === kind); const f = fits[k]; $(':scope > small', b).textContent = !f ? 'wird geprüft' : f.length ? `geht mit deinen Steinen: ${f.map((i) => SIZES[i]).join(', ')}` : 'dafür fehlen noch Steine'; }
     for (const b of all('#size button')) b.setAttribute('aria-pressed', +b.dataset.n === big);
     for (const b of all('#free button')) b.setAttribute('aria-pressed', !!b.dataset.f === free);
     $('#say').textContent = free ? 'Zu jedem Entwurf gibt es eine Liste, was noch fehlt.' : fits[kind] && !fits[kind].includes(big) ? `${TYPES[kind]} in ${SIZES[big]}: Dafür reichen deine Steine wahrscheinlich nicht.` : 'Ich nehme nur Steine, die du eingetragen hast.';
@@ -172,10 +185,10 @@ function lots(pieces, idx = pieces.map((_, i) => i)) {
 const label = (l) => (l.any ? 'Farbe egal' : colorName(l.c));
 function model(i, saved = null) {
   const m = saved ?? ideas[i], lack = missing(m.pieces, store.stock), short = lack.reduce((a, l) => a + l.n, 0);
-  page(`<div class="stage"></div><div class="hud"><div class="head">${BACK}<div><h2>${esc(m.title)}</h2><p>${m.pieces.length} Teile. ${short ? `Dir ${short === 1 ? 'fehlt' : 'fehlen'} noch ${short}.` : 'Du hast alles da.'}</p></div>
+  page(`<div class="world">${SKY}<div class="stage"></div></div><div class="hud"><div class="head">${BACK}<div><h2>${esc(m.title)}</h2><p>${m.pieces.length} Teile. ${short ? `Dir ${short === 1 ? 'fehlt' : 'fehlen'} noch ${short}.` : 'Du hast alles da.'}</p></div>
   ${!saved && ideas.length > 1 ? `<div class="seg" style="flex:none;pointer-events:auto">${ideas.map((_, j) => `<button data-j="${j}" aria-pressed="${i === j}" aria-label="Entwurf ${j + 1}">${j + 1}</button>`).join('')}</div>` : ''}</div>
   <div class="foot row"><button class="brick red" id="build">Nachbauen</button><button class="flat" id="bom">Teileliste</button>${saved ? '<button class="flat" id="del">Löschen</button>' : '<button class="flat" id="keep">Merken</button><button class="flat" id="more">Neu entwerfen</button>'}</div></div>`, saved ? savedList : design);
-  stage($('.stage'), m.pieces, { spin: true, lift: 0.04, plate: true });
+  stage($('.stage'), m.pieces, { spin: true, lift: 0.05, plate: true });
   for (const b of all('.seg button')) b.onclick = () => { sound.click(); model(+b.dataset.j); };
   $('#build').onclick = () => { sound.click(); build(m, () => model(i, saved)); };
   $('#bom').onclick = () => {
@@ -243,17 +256,19 @@ function info() {
   page(`<div class="page"><div class="bar">${BACK}<h2>Einstellungen und Infos</h2></div><div class="body"><div class="info"><div class="row"><button class="flat" id="snd"></button><button class="flat" id="list">Teileliste sichern oder einlesen</button><button class="flat" id="wipe">Alle Steine löschen</button></div>
   <h3>Gut zu wissen</h3><p>Die App prüft bei jedem Entwurf, dass nichts schwebt, nichts ineinander steckt und alles zusammenhängt. Wie fest es in echt hält, zeigt erst der Aufbau.</p>
   <p>„Farbe egal“ heißt: Nimm irgendeine Farbe, die du davon hast. Auf dem Bildschirm siehst du dann nur einen Vorschlag.</p>
-  <p>Deine Steine und Modelle bleiben auf diesem Gerät. Die App sucht höchstens nach einer neuen Version im Internet.</p>
+  <p>Deine Steine und Modelle bleiben auf diesem Gerät. Ins Internet geht die App nur, um neue Versionen zu holen. Die installiert sie selbst, sobald du sie verlässt.</p>
   <p>Steinwerk ist ein privates Fan-Projekt, alles hier ist selbst gezeichnet. LEGO ist eine Marke der LEGO Gruppe, die dieses Projekt weder unterstützt noch autorisiert hat.</p><p>Version ${__BUILD__ || 'Vorschau'}</p></div></div></div>`);
   const s = () => ($('#snd').textContent = store.sound ? 'Ton ausschalten' : 'Ton einschalten'); s();
   $('#snd').onclick = () => { store.sound = !store.sound; keep(); s(); sound.wake(); sound.click(); };
   $('#list').onclick = () => { sound.click(); lists(); };
   let sure = false; $('#wipe').onclick = (e) => { if (!sure) { sure = true; e.target.textContent = 'Wirklich alle Steine löschen?'; return; } store.stock = {}; store.open = []; keep(); toast('Alle Steine gelöscht. Gemerkte Modelle sind noch da.'); home(); };
 }
-let fresh = null;
-function news() { if (fresh && $('.home')) { const a = document.createElement('a'); a.className = 'link'; a.href = fresh; a.textContent = 'Neue Version herunterladen'; $('#info').before(a); } }
-async function look() {
-  if (!window.Steinwerk || !__BUILD__ || !/^[\w.-]+\/[\w.-]+$/.test(__REPO__)) return;
-  try { const r = await (await fetch(`https://api.github.com/repos/${__REPO__}/releases/latest`)).json(); if (+(/^v(\d+)$/.exec(r.tag_name)?.[1] ?? 0) > __BUILD__) { fresh = `https://github.com/${__REPO__}/releases/latest/download/steinwerk.apk`; news(); } } catch { /* offline */ }
+/** In der Android-App: neue Version liegt bereit. */
+function news() {
+  const el = $('#news'), u = window.Steinwerk?.update?.();
+  if (!el) return;
+  el.innerHTML = u ? `<button class="tile">${u === 'bereit' ? 'Neue Version ist da. Jetzt installieren' : 'Neue Version ist da. Automatische Updates erlauben'}</button>` : '';
+  if (u) $('button', el).onclick = () => { sound.click(); window.Steinwerk.install(); };
 }
-home(); look();
+window.steinwerkNews = news;
+home();

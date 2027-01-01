@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="sky">#B4DCF2</color>
+    <color name="sky">#FFCF00</color>
     <style name="App" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/sky</item>
         <item name="android:statusBarColor">@color/sky</item>

@@ -67,20 +67,21 @@ function make(id) {
   return at(mergeGeometries(all), -P.w / 2, 0, -P.d / 2);
 }
 function edge(id) { if (!lines[id]) { sharp = true; lines[id] = new T.EdgesGeometry(make(id), 35); sharp = false; } return lines[id]; }
-const mats = {};
-const mat = (c) => (mats[c] ??= new T.MeshPhysicalMaterial({ color: COLORS[c][1], clearcoat: 0.7, clearcoatRoughness: 0.14, envMapIntensity: 0.75, roughness: c === 'gold' || c === 'silber' ? 0.35 : 0.4, metalness: c === 'gold' || c === 'silber' ? 0.4 : 0, side: T.DoubleSide, ...(isClear(c) && { transparent: true, opacity: 0.6 }) }));
+const mats = {}, COLORS_EXTRA = [['wiese', '#4fae3a']];
+const mat = (c) => (mats[c] ??= new T.MeshPhysicalMaterial({ color: COLORS[c][1], clearcoat: 0.45, clearcoatRoughness: 0.2, envMapIntensity: 0.7, roughness: c === 'gold' || c === 'silber' ? 0.35 : 0.4, metalness: c === 'gold' || c === 'silber' ? 0.4 : 0, side: T.DoubleSide, ...(isClear(c) && { transparent: true, opacity: 0.6 }) }));
 const ink = new T.LineBasicMaterial({ color: '#101820', transparent: true, opacity: 0.22 });
 const pale = new T.LineBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.22 });
 const hot = new T.MeshBasicMaterial({ color: '#e0151c', side: T.BackSide });
 const dark = (c) => ['schwarz', 'dunkelblau', 'dunkelbraun', 'dunkelgruen', 'dunkelrot'].includes(c);
 
-const stub = nub(0, 0, 0);
-function mesh(a) {
+COLORS_EXTRA.forEach(([k, v]) => (mats[k] = new T.MeshStandardMaterial({ color: v, roughness: 0.5 })));
+const dot = at(new T.CylinderGeometry(0.29, 0.3, 0.19, 14, 1), 0, 0.095, 0), stripe = new T.BoxGeometry(2, 0.02, 0.16);
+function mesh(a, plain = false) {
   const m = new T.Mesh(geo(a.p), mat(a.c)), [w, d] = size(a.p, a.r);
   m.position.set(a.x + w / 2, a.y * U, a.z + d / 2);
   m.rotation.y = -a.r * Math.PI / 2;
   m.castShadow = !isClear(a.c); m.receiveShadow = true;
-  m.add(new T.LineSegments(edge(a.p), dark(a.c) ? pale : ink));
+  if (!plain) m.add(new T.LineSegments(edge(a.p), dark(a.c) ? pale : ink));
   return m;
 }
 function lights(scene, r) {
@@ -96,7 +97,7 @@ let webgl;
 export function canShow() { if (webgl === undefined) { try { webgl = !!document.createElement('canvas').getContext('webgl2'); } catch { webgl = false; } } return webgl; }
 
 /** Modell zum Drehen. steps: Liste von Teilnummern je Schritt. */
-export function show(el, pieces, { spin = false, still = false, lift = 0, plate = false } = {}) {
+export function show(el, pieces, { spin = false, still = false, lift = 0, plate = false, zoom = 1, low = false, road = null } = {}) {
   if (!canShow()) { el.innerHTML = '<p class="no3d">Dieses Gerät kann leider kein 3D anzeigen.</p>'; return { step() {}, mark() {}, dispose() {}, set() {} }; }
   const r = new T.WebGLRenderer({ antialias: true, alpha: true });
   r.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -107,7 +108,7 @@ export function show(el, pieces, { spin = false, still = false, lift = 0, plate 
   sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.03;
   const floor = new T.Mesh(new T.CircleGeometry(200, 40).rotateX(-Math.PI / 2), new T.ShadowMaterial({ opacity: 0.2 }));
   floor.receiveShadow = true; scene.add(floor);
-  ctl.enablePan = false; ctl.enableDamping = true; ctl.maxPolarAngle = 1.62; ctl.autoRotateSpeed = 1.1;
+  ctl.enablePan = false; ctl.enableDamping = true; ctl.maxPolarAngle = plate ? 1.5 : 1.62; ctl.autoRotateSpeed = low ? 0.5 : 1.1;
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   ctl.autoRotate = spin && !calm; ctl.addEventListener('start', () => (ctl.autoRotate = false));
   let all = [], fresh = [], t0 = 0, radius = 5;
@@ -115,14 +116,15 @@ export function show(el, pieces, { spin = false, still = false, lift = 0, plate 
   function frame() {
     const w = el.clientWidth, h = el.clientHeight; if (!w || !h) return;
     r.setSize(w, h); cam.aspect = w / h;
-    const f = Math.tan((cam.fov * Math.PI) / 360) * Math.min(1, cam.aspect), dist = (radius / f) * (still ? 1.08 : cam.aspect < 1 ? 1 : plate ? 1.42 : 1.28);
-    const dir = cam.position.clone().sub(ctl.target); if (dir.length() < 0.1) dir.set(-0.62, 0.55, -1);
+    const f = Math.tan((cam.fov * Math.PI) / 360) * Math.min(1, cam.aspect), dist = (radius / f) * (still ? 1.08 : cam.aspect < 1 ? 1 : 1.28) * zoom;
+    const dir = cam.position.clone().sub(ctl.target); if (dir.length() < 0.1) dir.set(-0.62, low ? 0.36 : plate ? 0.46 : 0.55, -1);
     cam.position.copy(ctl.target).add(dir.setLength(dist)); ctl.minDistance = dist * 0.3; ctl.maxDistance = dist * 1.7;
+    if (scene.fog) { scene.fog.near = dist + radius; scene.fog.far = dist + radius + 60; }
     if (lift) cam.setViewOffset(w, h, 0, h * lift, w, h);
     cam.updateProjectionMatrix();
   }
   function set(p) {
-    body.clear(); pieces = p; all = p.map(mesh); body.add(...all);
+    body.clear(); pieces = p; all = p.map((a) => mesh(a, plate)); body.add(...all);
     const box = new T.Box3().setFromObject(body), s = box.getBoundingSphere(new T.Sphere());
     radius = s.radius; const old = ctl.target.clone(); ctl.target.copy(s.center); if (cam.position.lengthSq()) cam.position.add(s.center.clone().sub(old));
     floor.position.y = box.min.y;
@@ -131,18 +133,21 @@ export function show(el, pieces, { spin = false, still = false, lift = 0, plate 
     sun.position.copy(s.center).add(new T.Vector3(-0.35, 1, -0.6).setLength(50)); sun.target.position.copy(s.center); scene.add(sun.target);
     frame();
   }
-  /** Grundplatte mit Noppen. Autos stehen auf einer Straße. */
+  /** Steinewelt: weite Noppenplatte bis in den Dunst, Autos auf der Straße. */
   function ground(box) {
     base.clear();
-    const road = box.min.y < -0.01, y = box.min.y, m = road ? 3 : 4, x0 = Math.floor(box.min.x) - m, x1 = Math.ceil(box.max.x) + m, z0 = Math.floor(box.min.z) - m, z1 = Math.ceil(box.max.z) + m;
-    const p = new T.Mesh(new RoundedBoxGeometry(x1 - x0, 0.24, z1 - z0, 3, 0.11).translate((x0 + x1) / 2, y - 0.12, (z0 + z1) / 2), mat(road ? 'dunkelgrau' : 'gruen')); p.receiveShadow = true; base.add(p);
-    if (road) for (let x = x0 + 1; x < x1 - 1; x += 3) base.add(new T.Mesh(new T.BoxGeometry(1.6, 0.02, 0.28).translate(x + 0.8, y + 0.011, z0 + 1.2), mat('weiss')));
-    else {
-      const s = new T.InstancedMesh(stub, mat('gruen'), (x1 - x0) * (z1 - z0)), q = new T.Matrix4(); let n = 0;
-      for (let x = x0; x < x1; x++) for (let z = z0; z < z1; z++) s.setMatrixAt(n++, q.makeTranslation(x + 0.5, y, z + 0.5));
-      s.receiveShadow = true; base.add(s);
+    const y = box.min.y, cx = Math.round((box.min.x + box.max.x) / 2), cz = Math.round((box.min.z + box.max.z) / 2), R = 34;
+    const way = road ?? (y < -0.01 ? [Math.floor(box.min.z) - 1, Math.ceil(box.max.z) + 1] : null);
+    const far = new T.Mesh(new T.CircleGeometry(160, 48).rotateX(-Math.PI / 2).translate(cx, y - 0.01, cz), mat('wiese')); far.receiveShadow = true; base.add(far);
+    const s = new T.InstancedMesh(dot, mat('wiese'), 4 * R * R), q = new T.Matrix4(); let n = 0;
+    for (let x = cx - R; x < cx + R; x++) for (let z = cz - R; z < cz + R; z++) if (!way || z < way[0] || z >= way[1]) s.setMatrixAt(n++, q.makeTranslation(x + 0.5, y, z + 0.5));
+    s.count = n; s.receiveShadow = true; base.add(s);
+    if (way) {
+      const w = new T.Mesh(new T.BoxGeometry(300, 0.02, way[1] - way[0]).translate(cx, y, (way[0] + way[1]) / 2), mat('dunkelgrau')); w.receiveShadow = true; base.add(w);
+      for (let x = cx - 60; x < cx + 60; x += 4) for (const z of [way[0] + 0.3, way[1] - 0.3]) base.add(new T.Mesh(stripe, mat('weiss')).translateX(x).translateY(y + 0.02).translateZ(z));
     }
-    floor.position.y = y - 0.24;
+    scene.fog = new T.Fog('#bfe6fb', 50, 100);
+    floor.visible = false;
   }
   set(pieces);
   const ease = (x) => 1 - (1 - x) ** 3;

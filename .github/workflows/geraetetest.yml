@@ -1,0 +1,46 @@
+# Startet die App auf einem simulierten Gerät, macht Bilder und prüft,
+# ob sie sich selbst auf die neueste veröffentlichte Version bringt.
+name: Gerätetest
+on:
+  workflow_dispatch:
+  push:
+    branches: [geraetetest]
+permissions:
+  contents: read
+jobs:
+  geraet:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.9' }
+      - name: Als Version 1 bauen
+        env:
+          BUILD_NUMBER: 1
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: steinwerk
+        run: |
+          npm ci && npm run build
+          mkdir -p android/app/src/main/assets && cp -r dist android/app/src/main/assets/www
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/key.jks"
+          KEYSTORE_FILE="$RUNNER_TEMP/key.jks" gradle -p android assembleRelease --no-daemon
+      - name: Simulator freischalten
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_tablet
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: bash tools/geraetetest.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: bilder, path: bilder }
