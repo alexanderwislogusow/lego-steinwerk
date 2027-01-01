@@ -13,7 +13,7 @@ jobs:
     timeout-minutes: 12
     strategy:
       fail-fast: false
-      matrix: { lauf: [1, 2, 3, 4] }
+      matrix: { lauf: [1, 2, 3, 4], grafik: [swiftshader_indirect, swangle_indirect] }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -42,11 +42,11 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_tablet
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          emulator-options: -no-window -gpu ${{ matrix.grafik }} -noaudio -no-boot-anim -no-snapshot
           script: bash tools/geraetetest.sh
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "bilder-${{ matrix.lauf }}", path: bilder }
+        with: { name: "bilder-${{ matrix.grafik }}-${{ matrix.lauf }}", path: bilder }
       - name: Kleine Vorschau ins Protokoll
         if: always()
         continue-on-error: true
