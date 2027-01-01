@@ -259,14 +259,26 @@ function build(m, back) {
   let st = makeSteps(m.pieces, perStep(m)), at = 0;
   page(`<div class="stage"></div><div class="hud"><div style="display:flex;gap:14px;align-items:flex-start;pointer-events:none">${BACK}<div class="need" aria-label="Teile für diesen Schritt"></div></div>
   <div class="foot"><div class="no" role="status"></div><span class="sp"></span><button class="flat" id="lost" hidden>Hab ich nicht</button><button class="brick turn" id="prev">Zurück</button><button class="brick red turn" id="next">Weiter</button></div></div>`, back);
-  const v = stage($('.stage'), m.pieces, {});
-  let sel = null;
+  // Das Modell bekommt den Platz zwischen Teilekasten und Knöpfen. Gemessen wird am vollsten
+  // Schritt, damit es beim Weiterblättern nicht hin und her springt.
+  const card = (l, i) => `<button data-i="${i}" aria-pressed="false"><img src="${pic(l.p, l.c)}" alt=""><b>${l.list.length}×</b><span>${PART[l.p].name}<br>${label(l)}</span></button>`;
+  const room = () => {
+    const box = $('.need'), now = box.innerHTML, full = st.map((s) => lots(m.pieces, s)).sort((a, b) => b.length - a.length)[0];
+    box.innerHTML = full.map(card).join(''); const r = box.getBoundingClientRect(), wide = matchMedia('(min-aspect-ratio:5/4)').matches; box.innerHTML = now;
+    for (const b of all('.need button')) b.onclick = () => choose(b);
+    const s = $('.stage'); s.style.top = wide ? 0 : `${r.bottom + 6}px`; s.style.left = wide ? `${r.right + 6}px` : 0; s.style.bottom = `${innerHeight - $('.foot').getBoundingClientRect().top}px`;
+  };
+  let sel = null, ls = [];
+  const choose = (b) => { sound.click(); for (const o of all('.need button')) o.setAttribute('aria-pressed', o === b); sel = ls[+b.dataset.i]; $('#lost').hidden = false; v.mark(sel.list); };
+  room();
+  const v = stage($('.stage'), m.pieces, { grid: true });
+  new ResizeObserver(() => $('.need') && room()).observe($('.hud'));
   const draw = (drop = true) => {
     sel = null; $('#lost').hidden = true; v.step(st, at, drop);
-    const ls = lots(m.pieces, st[at]);
-    $('.need').innerHTML = ls.map((l, i) => `<button data-i="${i}" aria-pressed="false"><img src="${pic(l.p, l.c)}" alt=""><b>${l.list.length}×</b><span>${PART[l.p].name}<br>${label(l)}</span></button>`).join('');
+    ls = lots(m.pieces, st[at]);
+    $('.need').innerHTML = ls.map(card).join('');
     $('.no').innerHTML = `${at + 1}<small>von ${st.length} Schritten</small>`;
-    for (const b of all('.need button')) b.onclick = () => { sound.click(); for (const o of all('.need button')) o.setAttribute('aria-pressed', o === b); sel = ls[+b.dataset.i]; $('#lost').hidden = false; v.mark(sel.list); };
+    for (const b of all('.need button')) b.onclick = () => choose(b);
     $('#prev').disabled = !at; $('#next').textContent = at === st.length - 1 ? 'Fertig!' : 'Weiter';
   };
   $('#prev').onclick = () => { sound.click(); at--; draw(false); };
@@ -289,7 +301,7 @@ function build(m, back) {
     const rest = m.pieces.filter((b) => !before.has(b));
     st = [...kept, ...makeSteps(rest, perStep(m)).map((s) => s.map((j) => idx.get(rest[j])))];
     if (m.id) keep();
-    draw(); sound.snap(); toast(`Ersetzt durch: ${lots(r.added).map((l) => `${l.list.length}× ${PART[l.p].name}, ${label(l)}`).join(' und ')}.`);
+    room(); draw(); sound.snap(); toast(`Ersetzt durch: ${lots(r.added).map((l) => `${l.list.length}× ${PART[l.p].name}, ${label(l)}`).join(' und ')}.`);
   };
   draw();
 }

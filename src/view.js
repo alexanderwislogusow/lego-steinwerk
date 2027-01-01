@@ -125,7 +125,7 @@ let webgl;
 export function canShow() { if (webgl === undefined) { try { webgl = !!document.createElement('canvas').getContext('webgl2'); } catch { webgl = false; } } return webgl; }
 
 /** Modell zum Drehen. steps: Liste von Teilnummern je Schritt. */
-export function show(el, pieces, { spin = false, still = false, lift = 0, plate = false, zoom = 1, low = false, road = null } = {}) {
+export function show(el, pieces, { spin = false, still = false, lift = 0, plate = false, zoom = 1, low = false, road = null, grid = false } = {}) {
   if (!canShow()) { el.innerHTML = '<p class="no3d">Dieses Gerät kann leider kein 3D anzeigen.</p>'; return { step() {}, mark() {}, dispose() {}, set() {} }; }
   const r = new T.WebGLRenderer({ antialias: true, alpha: true });
   r.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -149,7 +149,7 @@ export function show(el, pieces, { spin = false, still = false, lift = 0, plate 
   function frame() {
     const w = el.clientWidth, h = el.clientHeight; if (!w || !h) return;
     r.setSize(w, h); cam.aspect = w / h;
-    const f = Math.tan((cam.fov * Math.PI) / 360) * Math.min(1, cam.aspect), dist = (radius / f) * (still ? 1.08 : cam.aspect < 1 ? 1 : 1.28) * zoom;
+    const f = Math.tan((cam.fov * Math.PI) / 360) * Math.min(1, cam.aspect), dist = (radius / f) * (still ? 1.08 : cam.aspect < 1 || grid ? 1 : 1.28) * zoom;
     const dir = cam.position.clone().sub(ctl.target); if (!placed) dir.set(-0.62, low ? 0.36 : plate ? 0.46 : 0.55, -1);
     placed = true; cam.position.copy(ctl.target).add(dir.setLength(dist)); ctl.minDistance = dist * 0.3; ctl.maxDistance = dist * 1.7;
     if (scene.fog) { scene.fog.near = dist + radius; scene.fog.far = dist + radius + 60; }
@@ -161,6 +161,13 @@ export function show(el, pieces, { spin = false, still = false, lift = 0, plate 
     const box = new T.Box3().setFromObject(body), s = box.getBoundingSphere(new T.Sphere());
     radius = s.radius; const old = ctl.target.clone(); ctl.target.copy(s.center); if (cam.position.lengthSq()) cam.position.add(s.center.clone().sub(old));
     floor.position.y = box.min.y;
+    if (grid) { // Noppenraster am Boden, damit man Abstände zwischen einzelnen Teilen abzählen kann
+      base.clear(); const x0 = Math.floor(box.min.x) - 1, x1 = Math.ceil(box.max.x) + 1, z0 = Math.floor(box.min.z) - 1, z1 = Math.ceil(box.max.z) + 1, pts = [];
+      for (let x = x0; x <= x1; x++) pts.push(x, 0, z0, x, 0, z1);
+      for (let z = z0; z <= z1; z++) pts.push(x0, 0, z, x1, 0, z);
+      const l = new T.LineSegments(new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(pts, 3)), new T.LineBasicMaterial({ color: '#6fb0d6' }));
+      l.position.y = box.min.y + 0.005; base.add(l);
+    }
     if (plate) ground(box);
     const q = sun.shadow.camera; q.left = q.bottom = -radius * 1.5; q.right = q.top = radius * 1.5; q.far = 120; q.updateProjectionMatrix();
     sun.position.copy(s.center).add(new T.Vector3(-0.35, 1, -0.6).setLength(50)); sun.target.position.copy(s.center); scene.add(sun.target);
