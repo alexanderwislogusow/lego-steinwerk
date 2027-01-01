@@ -10,8 +10,8 @@ const fail = (why) => Object.assign(new Error(why), { shown: true });
 async function call(path, body, k, stop) {
   let r; try { r = await fetch(`${URL}${path}`, { method: body ? 'POST' : 'GET', headers: { 'x-goog-api-key': k, ...(body && { 'Content-Type': 'application/json' }) }, ...(body && { body: JSON.stringify(body) }), signal: stop, referrerPolicy: 'no-referrer' }); } catch (e) { if (stop?.aborted) throw e; throw fail('Ich erreiche Google gerade nicht. Hast du Internet?'); }
   const d = await r.json().catch(() => ({})); if (r.ok) return d;
-  const e = [d].flat()[0]?.error ?? {}, bad = JSON.stringify(e.details ?? '').includes('API_KEY') || r.status === 401;
-  throw Object.assign(fail(bad ? 'Google nimmt diesen Schlüssel nicht an. Kopier ihn noch einmal vollständig.' : r.status === 429 ? 'Dein Kontingent bei Google ist gerade aufgebraucht. Versuch es später noch einmal.' : r.status >= 500 ? 'Gemini ist gerade überlastet. Versuch es gleich noch einmal.' : `Google hat abgelehnt: ${String(e.message ?? r.status).slice(0, 160)}`), { bad, status: r.status });
+  const e = [d].flat()[0]?.error ?? {}, bad = JSON.stringify(e.details ?? '').includes('API_KEY') || r.status === 401, check = /VERIFICATION_REQUIRED|must be verified/.test(JSON.stringify(e));
+  throw Object.assign(fail(bad ? 'Google nimmt diesen Schlüssel nicht an. Kopier ihn noch einmal vollständig.' : check ? 'Google will dein Konto erst bestätigen. Öffne aistudio.google.com/projects und tippe dort auf „Verify project“.' : r.status === 429 ? 'Dein Kontingent bei Google ist gerade aufgebraucht. Versuch es später noch einmal.' : r.status >= 500 ? 'Gemini ist gerade überlastet. Versuch es gleich noch einmal.' : `Google hat abgelehnt: ${String(e.message ?? r.status).slice(0, 160)}`), { bad, status: r.status });
 }
 /** Prüft den Schlüssel, ohne etwas zu verbrauchen. */
 export const test = (k) => call('?pageSize=1', null, k);
