@@ -102,3 +102,4 @@ input[type=number],textarea{border:var(--line);border-radius:5px;min-height:48px
 .steps [hidden]{display:none}.steps a.flat{color:var(--ink)}.steps #full{margin-top:12px}
 a.flat{color:var(--ink);text-decoration:none;display:inline-flex;align-items:center}#note{min-height:90px;margin-bottom:12px}
 #key{width:100%;min-height:52px;padding:8px 14px;font:500 18px/1.2 Rubik,sans-serif;border:2px solid #9fb2bd;border-radius:5px;background:#fff;color:var(--ink);user-select:text;-webkit-user-select:text}.how{margin:0 0 12px;padding-left:22px}.how li{margin-bottom:6px}#keysay{min-height:24px;margin:8px 0}.fine{font-size:14px;margin-top:14px}.row[hidden],button[hidden]{display:none}
+.wait .clock{margin:-12px 0 0;font-variant-numeric:tabular-nums}

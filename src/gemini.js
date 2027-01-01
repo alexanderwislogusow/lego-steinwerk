@@ -15,11 +15,11 @@ async function call(path, body, k, stop) {
 }
 /** Prüft den Schlüssel, ohne etwas zu verbrauchen. */
 export const test = (k) => call('?pageSize=1', null, k);
-/** Fragt Gemini und gibt den Text zurück. shot: Bild als data-Adresse. */
-export async function ask(text, { shot, stop } = {}) {
+/** Fragt Gemini und gibt den Text zurück. shot: Bild als data-Adresse. deep: lange nachdenken, sonst nur kurz. */
+export async function ask(text, { shot, stop, deep } = {}) {
   const parts = [{ text }], img = /^data:(image\/\w+);base64,(.+)$/.exec(shot ?? ''); if (img) parts.push({ inlineData: { mimeType: img[1], data: img[2] } });
   let last; for (const m of MODELS) try {
-    const d = await call(`/${m}:generateContent`, { contents: [{ role: 'user', parts }] }, key(), stop), t = (d.candidates?.[0]?.content?.parts ?? []).filter((p) => !p.thought).map((p) => p.text ?? '').join('');
+    const d = await call(`/${m}:generateContent`, { contents: [{ role: 'user', parts }], generationConfig: { thinkingConfig: { thinkingLevel: deep ? 'high' : 'low' } } }, key(), stop), t = (d.candidates?.[0]?.content?.parts ?? []).filter((p) => !p.thought).map((p) => p.text ?? '').join('');
     if (t) return t; throw fail('Gemini hat nichts geantwortet. Formulier deinen Wunsch etwas anders.');
   } catch (e) { last = e; if (stop?.aborted || e.bad || !e.status) throw e; }
   throw last;

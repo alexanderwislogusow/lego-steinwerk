@@ -327,16 +327,17 @@ let about = '', answer = '';
 /** Wartebild mit Abbrechen. Gibt zurück, ob abgebrochen wurde, und räumt auf. */
 function waiting(text) {
   const w = document.createElement('div'); w.className = 'wait';
-  w.innerHTML = `<div class="stack" aria-hidden="true">${['#d3141b', '#ffcf26', '#1750b0', '#1f8a43'].map((c, i) => `<i style="--k:${c};animation-delay:${(3 - i) * 0.18}s"></i>`).join('')}</div><h2 role="status">${text}</h2><button class="flat">Abbrechen</button>`;
+  w.innerHTML = `<div class="stack" aria-hidden="true">${['#d3141b', '#ffcf26', '#1750b0', '#1f8a43'].map((c, i) => `<i style="--k:${c};animation-delay:${(3 - i) * 0.18}s"></i>`).join('')}</div><h2 role="status">${text}</h2><p class="clock" aria-hidden="true">0 Sekunden</p><button class="flat">Abbrechen</button>`;
+  const from = Date.now(), tick = setInterval(() => { if (!w.isConnected) return clearInterval(tick); $('.clock', w).textContent = many(Math.round((Date.now() - from) / 1000), 'Sekunde', 'Sekunden'); }, 1000);
   $('.view').append(w); const stop = new AbortController(), before = leave; leave = () => { stop.abort(); before(); };
   $('button', w).onclick = () => { stop.abort(); w.remove(); };
   return { stop: stop.signal, done: () => w.remove() };
 }
 /** Fragt Gemini direkt und baut die Antwort gleich. */
 async function direct(text, shot) {
-  const w = waiting('Gemini denkt nach');
+  const w = waiting(store.deep ? 'Gemini denkt gründlich nach' : 'Gemini denkt nach');
   try {
-    const t = await ai.ask(text, { shot, stop: w.stop }); if (w.stop.aborted) return; w.done();
+    const t = await ai.ask(text, { shot, stop: w.stop, deep: store.deep }); if (w.stop.aborted) return; w.done();
     const r = readIdea(t); if (!r.parts.some((g) => g.kind !== 'punkt')) return toast('Mit dieser Antwort konnte ich nichts bauen. Versuch es noch einmal.');
     answer = t; r.name ||= about.slice(0, 40); await invent(r);
   } catch (e) { if (w.stop.aborted) return; w.done(); toast(e.shown ? e.message : 'Das hat nicht geklappt. Versuch es noch einmal.'); if (e.bad) connect(); }
@@ -359,11 +360,12 @@ function connect(then = () => {}) {
 function gemini() {
   const live = ai.possible() && ai.key();
   page(`<div class="page"><div class="bar">${BACK}<h2>Mit Gemini entwerfen</h2></div><div class="body"><ol class="steps">
-  <li><h3>Was soll es werden?</h3><input id="about" type="text" maxlength="200" autocomplete="off" aria-label="Was soll es werden?" placeholder="zum Beispiel: Einhorn mit Flügeln">${live ? '<p>Tippe unten auf „Entwerfen“. Gemini antwortet direkt, das dauert manchmal eine Minute.</p>' : ''}<div class="row">${live ? '<button class="flat" id="link">Schlüssel ändern</button>' : ai.possible() ? '<button class="flat" id="link">Ohne Kopieren: Gemini verbinden</button>' : ''}<button class="flat" id="order"${live ? ' hidden' : ''}>Auftrag kopieren</button></div><textarea id="full" hidden readonly aria-label="Auftrag zum Kopieren"></textarea></li>
+  <li><h3>Was soll es werden?</h3><input id="about" type="text" maxlength="200" autocomplete="off" aria-label="Was soll es werden?" placeholder="zum Beispiel: Einhorn mit Flügeln">${live ? '<p>Tippe unten auf „Entwerfen“. Gemini antwortet direkt.</p>' : ''}<div class="row">${live ? '<button class="flat" id="link">Schlüssel ändern</button>' : ai.possible() ? '<button class="flat" id="link">Ohne Kopieren: Gemini verbinden</button>' : ''}<button class="flat" id="order"${live ? ' hidden' : ''}>Auftrag kopieren</button></div><textarea id="full" hidden readonly aria-label="Auftrag zum Kopieren"></textarea></li>
   ${live ? '<li hidden>' : '<li>'}<h3>Zu Gemini und zurück</h3><p>Füg den Auftrag bei Gemini ein und schick ihn ab. Ein Bild als Vorlage kannst du mit anhängen. Kopier dann die Antwort.</p><div class="row"><a class="flat" href="https://gemini.google.com/app" target="_blank" rel="noopener noreferrer">Gemini öffnen</a></div></li>
   ${live ? '<li hidden>' : '<li>'}<h3>Antwort einfügen</h3><textarea id="answer" aria-label="Antwort von Gemini" placeholder="Hier lange drücken und „Einfügen“ wählen" spellcheck="false"></textarea><p id="heard" role="status"></p></li></ol>
   <h3>Wie groß?</h3><div class="seg" id="size">${SIZES.map((t, i) => `<button data-n="${i}">${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}</div>
-  <h3>Mit welchen Steinen?</h3><div class="seg" id="free"><button data-f="">Nur mit meinen</button><button data-f="1">Fehlende aufschreiben</button></div></div>
+  <h3>Mit welchen Steinen?</h3><div class="seg" id="free"><button data-f="">Nur mit meinen</button><button data-f="1">Fehlende aufschreiben</button></div>
+  ${live ? '<h3>Wie lange nachdenken?</h3><div class="seg" id="deep"><button data-d="">Schnell</button><button data-d="1">Gründlich, dauert länger</button></div>' : ''}</div>
   <div class="dock"><p>${live ? 'Gemini entwirft, Steinwerk baut und prüft.' : 'Gefällt es dir nicht? Sag Gemini, was anders werden soll, und füg die neue Antwort ein.'}</p><button class="brick red" id="go">Entwerfen</button></div></div>`, design);
   const field = $('#about'), box = $('#answer'), heard = $('#heard'); field.value = about; box.value = answer; field.oninput = () => { about = field.value; $('#full').hidden = true; };
   const read = () => {
@@ -377,9 +379,10 @@ function gemini() {
     sound.click(); const t = order(about, store.stock);
     try { await navigator.clipboard.writeText(t); toast('Auftrag kopiert. Jetzt bei Gemini einfügen.'); } catch { const f = $('#full'); f.value = t; f.hidden = false; f.focus(); f.select(); toast('Markiere den Text und kopiere ihn.'); }
   };
-  const draw = () => { for (const b of all('#size button')) b.setAttribute('aria-pressed', +b.dataset.n === big); for (const b of all('#free button')) b.setAttribute('aria-pressed', !!b.dataset.f === free); };
+  const draw = () => { for (const b of all('#size button')) b.setAttribute('aria-pressed', +b.dataset.n === big); for (const b of all('#free button')) b.setAttribute('aria-pressed', !!b.dataset.f === free); for (const b of all('#deep button')) b.setAttribute('aria-pressed', !!b.dataset.d === !!store.deep); };
   for (const b of all('#size button')) b.onclick = () => { sound.click(); big = +b.dataset.n; draw(); };
   for (const b of all('#free button')) b.onclick = () => { sound.click(); free = !!b.dataset.f; draw(); };
+  for (const b of all('#deep button')) b.onclick = () => { sound.click(); store.deep = !!b.dataset.d; save(); draw(); };
   $('#go').onclick = () => { sound.click(); if (live) { if (!about.trim()) { toast('Schreib zuerst, was es werden soll.'); return field.focus(); } return direct(order(about, store.stock)); } const r = read(); if (r) return invent(r); if (!answer.trim()) toast('Füg zuerst die Antwort von Gemini ein.'); heard.scrollIntoView({ block: 'center' }); };
   draw();
 }
