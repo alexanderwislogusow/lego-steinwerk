@@ -28,4 +28,15 @@ for (const [name, stock] of Object.entries(stocks)) for (const kind of KINDS) fo
 const a = load(start); if (JSON.stringify(load(writeList(a))) !== JSON.stringify(a)) fail('Liste rundreise');
 if (!check([{ p: '3001', c: 'rot', x: 0, y: 0, z: 0, r: 0 }, { p: '3001', c: 'rot', x: 9, y: 0, z: 0, r: 0 }]).length) fail('Prüfung zu lasch');
 if (!check([{ p: '3001', c: 'rot', x: 0, y: 0, z: 0, r: 0 }, { p: '3001', c: 'rot', x: 1, y: 2, z: 0, r: 0 }]).length) fail('Prüfung zu lasch');
+/* Sets */
+{
+  const { cleanNr, readLots, known, apply } = await import('./src/sets.js');
+  for (const [a, b] of [['10698', '10698'], ['10698-1', '10698'], ['Nr. 10 698', '10698'], ['375-2', '375-2'], ['abc', ''], ['', '']]) if (cleanNr(a) !== b) fail('Setnummer', a, cleanNr(a));
+  for (const [nr, count, min] of [['10698', 790, 690], ['10696', 484, 410]]) {
+    const s = (await import(`./public/sets/${nr.slice(-2)}.js`)).default[nr], lots = readLots(s[3]), stock = load(start), before = JSON.stringify(stock);
+    if (s[2] !== count || known({ lots }) < min || known({ lots }) > count || lots.length !== s[3].split(',').length) fail('Set', nr, known({ lots }));
+    apply(stock, { lots }, 1); if (!attempt({ kind: 'haus', size: 0, stock, seed: 5 })) fail('Haus aus Set', nr);
+    apply(stock, { lots }, -1); if (Object.entries(JSON.parse(before)).some(([id, c]) => Object.entries(c).some(([k, n]) => stock[id]?.[k] !== n)) || Object.keys(stock).length !== Object.keys(JSON.parse(before)).length) fail('Set entfernen', nr);
+  }
+}
 console.log('Fehler:', bad); if (bad) process.exit(1);

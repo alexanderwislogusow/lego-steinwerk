@@ -80,7 +80,7 @@ class Site {
       for (const k of open.keys()) { const [x, z] = k.split(',').map(Number), n = near(x, z); if (n < few) { few = n; pick = [x, z]; if (!n) break; } }
       const [cx, cz] = pick, first = open.get(`${cx},${cz}`), opts = [];
       for (const P of GEN[h]) {
-        if (P.id === opt.not || (P.gen === 'alt' && !opt.alt) || (P.gen === 'slope' && (first.dir === undefined || opt.noSlope))) continue;
+        if (P.id === opt.not || (P.rare && !this.stock[P.id]) || (P.gen === 'alt' && !opt.alt) || (P.gen === 'slope' && (first.dir === undefined || opt.noSlope))) continue;
         if (!this.free && !this.stock[P.id]) continue;
         const turns = P.gen === 'slope' ? [first.dir] : P.w === P.d ? [0] : [0, 1];
         let col;
