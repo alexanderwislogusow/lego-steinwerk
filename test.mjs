@@ -77,6 +77,14 @@ for (const [kind, test] of [['flugzeug', (P) => P.full], ['turm', (P) => P.shape
     traktor: '* rolle schwarz x=6 y=6 z=2-5 r=6\n* rolle schwarz x=6 y=6 z=15-18 r=6\n* rolle schwarz x=19 y=4 z=3-6 r=4\n* rolle schwarz x=19 y=4 z=14-17 r=4\n* quader dunkelgrau x=4-21 y=4-7 z=5-15\n* quader grün x=10–23 y=7–12 z=6–14'
   };
   const parts = (t) => readIdea(t).parts;
+  // Tupfen: als eigenes Wort und aus vielen einzelnen Kugeln, immer gleich groß.
+  const cap = 'zylinder weiss x=12 z=12 y=0-8 r=3\nkugel rot x=12 y=13 z=12 rx=11 ry=8 rz=11\n', balls = [[12, 21, 12], [7, 17, 6], [17, 18, 7], [4, 13, 12], [20, 13, 13], [12, 15, 4]].map(([x, y, z], i) => `kugel weiss x=${x} y=${y} z=${z} r=${1.5 + (i % 3) * 0.7}`).join('\n');
+  if (parts('tupfen weiß auf=rot n=9')[0]?.spots !== 9 || parts('tupfen weiss auf=rot n=9')[0].on !== 'rot' || parts('Tupfen blau')[0]?.c !== 'blau') fail('Tupfen lesen');
+  for (const t of ['tupfen weiss auf=rot n=9', balls]) for (const size of [0, 1, 2]) for (const [st, fr] of [[{}, true], [stocks?.kiste ?? {}, false]]) {
+    const m = attempt({ kind: 'idee', idea: parts(cap + t), size, stock: st, free: fr, seed: 5 }); if (!m) { if (fr) fail('Tupfen baut nicht', size); continue; }
+    for (const e of check(m.pieces, fr ? null : st)) fail('Tupfen', e);
+    if (fr && size < 2) { const l = m.pieces.filter((p) => p.c === 'weiss' && p.y > m.pieces.reduce((a, q) => Math.max(a, q.y), 0) * 0.45); if (l.length < 5) fail('Zu wenig Tupfen', size, l.length); }
+  }
   if (readIdea(IDEAS.einhorn).name !== 'Einhorn' || parts(IDEAS.einhorn).length !== 10 || parts(IDEAS.traktor).at(-1).c !== 'gruen') fail('Idee lesen');
   if (parts(order('Hund')).length || parts(order('Hund', stocks.kiste)).length || parts(order('Hund') + '\n' + IDEAS.einhorn).length !== 10 || parts('Das kann ich leider nicht.').length) fail('Auftrag in der Antwort');
   for (const [k, t] of Object.entries(IDEAS)) for (const size of [0, 1, 2]) for (const free of [true, false]) {

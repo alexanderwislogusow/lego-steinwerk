@@ -468,7 +468,7 @@ function* tryOnce({ kind, size: n, stock, free, seed, color, style, idea }) {
   const why = run?.next ? yield* run : run;
   if (why) { trace?.(why, s); return null; }
   yield;
-  if (!hand) yield* finish(s, kind);
+  if (!hand && !s.spotted) yield* finish(s, kind); // Bögen würden Tupfen zudecken
   yield;
   // Was am Ende nicht am großen Ganzen hängt, bleibt weg, wenn es nur Zierde ist.
   const g = isBig(kind) ? s.groups() : null, count = {};

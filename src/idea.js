@@ -19,6 +19,7 @@ Antworte nur mit Text, ohne Bild. Beschreibe das Modell als Liste einfacher Form
 name Pilz
 zylinder weiss x=12 z=12 y=0-8 r=3
 zylinder rot x=12 z=12 y=7-14 r=8-2
+tupfen weiss auf=rot n=9
 kugel weiss x=12 y=13 z=8 rx=2 ry=2 rz=2
 quader gruen x=6-18 y=0-2 z=6-18
 rolle schwarz x=5 y=3 z=4-6 r=3
@@ -31,6 +32,7 @@ Bedeutung:
 - zylinder: steht senkrecht. r=3 ist gerade, r=8-2 läuft nach oben spitz zu.
 - rolle: liegender Zylinder, zum Beispiel ein Rad. Die Achse läuft in die Richtung, bei der du von-bis angibst.
 - punkt: ein einzelner Farbtupfer auf der Oberfläche, für Augen, Nase oder Knöpfe.
+- tupfen: viele gleiche Flecken, gleichmäßig verteilt auf allem, was die Farbe hinter auf= hat. n ist die Anzahl, 5 bis 13. Nimm das immer für Muster wie beim Fliegenpilz, Marienkäfer oder Osterei und setz solche Flecken nie einzeln als Kugeln.
 - Spätere Zeilen übermalen frühere.
 
 So gehst du vor (nicht hinschreiben, nur überlegen):
@@ -75,6 +77,11 @@ export function readIdea(text) {
   for (const raw of text.slice(0, 60000).split(/\r?\n|;/)) {
     const line = raw.replace(/(#|\/\/).*/, '').replace(/^[\s>*•`\-\d.)]+(?=[a-zäöü])/i, '').trim(), low = line.toLowerCase(), word = plain(line);
     const n = /^name\b\s*[:=]?\s*(.+)$/i.exec(line); if (n) { name ||= n[1].replace(/[*`"„“]/g, '').trim().slice(0, 40); continue; }
+    // Ein Muster aus gleichen Flecken. Es zählt als punkt, weil es keinen eigenen Körper hat.
+    if (/^(tupfen|flecken|dots|spots)\b/.test(word)) {
+      const on = /auf\s*[=:]?\s*([a-zäöüß]+)/.exec(low)?.[1], hue = (w) => tint(w.replace(/ue/, 'u')) ?? tint(w) ?? OTHER[w], c = plain(low.replace(/auf\s*[=:]?\s*[a-zäöüß]+/, '')).split(' ').slice(1).map(hue).find(Boolean);
+      if (c && parts.length < 250) parts.push({ kind: 'punkt', c, spots: +(/\b(?:n|anzahl)\s*[=:]\s*(\d+)/.exec(low)?.[1] ?? 9), on: on ? hue(plain(on)) : undefined, x: [12, 12], y: [12, 12], z: [12, 12] }); else bad.push(line); continue;
+    }
     const first = word.split(' ').slice(0, 1).join(' '), kind = SHAPES.find(([, r]) => r.test(first))?.[0]; if (!kind || !/[=:]\s*-?\d/.test(low)) continue;
     const v = {}; for (const [, k, a, b] of low.matchAll(PAIR)) v[k] = b === undefined ? [num(a), num(a)] : [num(a), num(b)];
     const c = word.split(' ').slice(1).map((w) => tint(w.replace(/ue/, 'u')) ?? tint(w) ?? OTHER[w]).find(Boolean), g = { kind, c: c ?? 'hellgrau' };

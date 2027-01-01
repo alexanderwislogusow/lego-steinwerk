@@ -206,7 +206,42 @@ function* motorrad(s, n) {
 /* ---------- Freie Idee aus dem Kopier-Weg ---------- */
 const SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 /** Formen in Felder umrechnen. Die längste Seite bekommt span Noppen. */
+/** Viele gleiche kleine Kugeln auf einer runden Form sind Tupfen gemeint: Sie werden ein gleichmäßiges Muster. */
+function dotted(parts) {
+  const sets = {}; for (const g of parts) if (!g.spots && (g.kind === 'kugel' || g.kind === 'punkt') && (g.kind === 'punkt' || Math.max(...g.r) <= 3.5)) (sets[g.c] ??= []).push(g);
+  for (const [c, l] of Object.entries(sets)) {
+    if (l.length < 5) continue;
+    const hosts = parts.filter((h) => h.c !== c && (h.kind === 'kugel' || h.kind === 'zylinder')).map((h) => [h, bounds(h)]);
+    // Unten sitzende Kugeln sind Füße oder Räder, die bleiben, wo sie sind.
+    const under = (g) => hosts.find(([, b]) => g.x[0] >= b[0] - 1 && g.x[0] <= b[1] + 1 && g.z[0] >= b[4] - 1 && g.z[0] <= b[5] + 1 && g.y[0] >= b[2] + (b[3] - b[2]) * 0.15 && g.y[0] <= b[3] + 1)?.[0].c;
+    const on = l.map(under), n = {}; for (const h of on) if (h) n[h] = (n[h] ?? 0) + 1; const top = Object.keys(n).sort((a, b) => n[b] - n[a])[0]; if (!top || n[top] < 5 || n[top] < l.length * 0.7) continue;
+    const gone = new Set(l.filter((_, i) => on[i])); parts = [...parts.filter((g) => !gone.has(g)), { ...l[0], kind: 'punkt', spots: n[top], on: top }];
+  }
+  return parts;
+}
+/** Malt gleich große Tupfen auf: einer oben, darunter versetzte Kränze. */
+function spot(rows, far, { c, on, spots }) {
+  if (!on) { const n = {}; for (const m of rows) for (const q of m.values()) if (q !== c) n[q] = (n[q] ?? 0) + 1; on = Object.keys(n).sort((a, b) => n[b] - n[a])[0]; }
+  const all = []; rows.forEach((m, i) => m.forEach((q, k) => q === on && all.push([...xz(k), i]))); if (all.length < 12) return;
+  const ends = (j) => { const l = all.map((p) => p[j]), a = Math.min(...l), b = Math.max(...l) + 1; return [(a + b) / 2, (b - a) / 2, a, b]; }, [cx, rx] = ends(0), [cz, rz] = ends(1), [, , lo, hi] = ends(2), n = []; for (const p of all) n[p[2]] = (n[p[2]] ?? 0) + 1;
+  // Gemessen wird von der breitesten Lage aus, bei einer Kugel also von der Mitte.
+  const mid = n.reduce((b, q, i) => (q > (n[b] ?? 0) ? i : b), lo), small = Math.min(rx, rz) < 9.5, dot = Math.min(rx, rz) * 0.26, open = (i, x, z) => !rows[i]?.has(key(x, z)), at = [], done = [];
+  const face = (x, z, i) => SIDES.some(([p, q]) => open(i, x + p, z + q)), add = (x, z, i, cells) => { const v = [(x - cx) / rx, (i + 0.5 - mid) / (i < mid ? mid - lo + 0.5 : hi - mid), (z - cz) / rz], l = Math.hypot(...v) || 1; at.push({ v: v.map((q) => q / l), p: [x, z, (i + 0.5) * UP], cells }); };
+  for (const [x, z, i] of all) {
+    if (!small) { if (!far[i].get(key(x, z)) && (face(x, z, i) || open(i + 1, x, z))) add(x + 0.5, z + 0.5, i); continue; }
+    const cells = [[x, z], [x + 1, z], [x, z + 1], [x + 1, z + 1]]; if (cells.some(([a, b]) => rows[i].get(key(a, b)) !== on) || cells.filter(([a, b]) => far[i].get(key(a, b))).length > 2) continue;
+    if (cells.filter(([a, b]) => face(a, b, i)).length > 1 || cells.every(([a, b]) => open(i + 1, a, b))) add(x + 1, z + 1, i, cells.map(([a, b]) => [a, b, i]));
+  }
+  const ring = (k, up, turn) => Array.from({ length: k }, (_, j) => { const w = (j / k) * 2 * Math.PI + turn; return [Math.cos(w) * Math.cos(up), Math.sin(up), Math.sin(w) * Math.cos(up)]; }), P = Math.PI;
+  const want = [[0, 1, 0], ...(spots <= 5 ? ring(4, 0.55, P / 4) : [...ring(4, 0.8, 0), ...(spots <= 9 && !(small && Math.min(rx, rz) >= 6.5) ? ring(4, 0.15, P / 4) : ring(8, 0.1, P / 8))]), ...(mid - lo > (hi - lo) * 0.3 && spots > 5 ? ring(4, -0.6, 0) : [])], gap = small ? 2.7 : dot * 2 + 0.8;
+  for (const w of want) {
+    let best = null, min = 0.42; for (const q of at) { const e = Math.hypot(...q.v.map((v, j) => v - w[j])); if (e < min - 1e-9 && done.every((d) => Math.hypot(...d.map((v, j) => v - q.p[j])) > gap)) { min = e; best = q; } }
+    if (!best) continue; done.push(best.p);
+    for (const [x, z, i] of best.cells ?? all.filter(([x, z, i]) => !far[i].get(key(x, z)) && Math.hypot(x + 0.5 - best.p[0], z + 0.5 - best.p[1], (i + 0.5) * UP - best.p[2]) < dot)) rows[i].set(key(x, z), c);
+  }
+}
 function voxels(parts, span) {
+  parts = dotted(parts); const marks = parts.filter((g) => g.spots); parts = parts.filter((g) => !g.spots);
   const B = parts.filter((g) => g.kind !== 'punkt').map(bounds), lo = (k) => Math.min(...B.map((b) => b[k])), hi = (k) => Math.max(...B.map((b) => b[k]));
   const x0 = lo(0), x1 = hi(1), y0 = lo(2), z0 = lo(4), z1 = hi(5), f = span / Math.max(x1 - x0, hi(3) - y0, z1 - z0, 1), b = new Body(), dots = [];
   // Im Bild liegt kleines x rechts, in der Beschreibung links.
@@ -224,7 +259,7 @@ function voxels(parts, span) {
     }
     if (b.n === had) b.set(Math.floor(x), Math.max(0, Math.floor(y / UP)), Math.floor(z), g.c);
   }
-  return { rows: Array.from(b.rows, (m) => m ?? new Map()), dots };
+  return { rows: Array.from(b.rows, (m) => m ?? new Map()), dots, marks };
 }
 /** Rückt lose Stücke an den Hauptkörper heran: erst nach unten, sonst zur Seite. */
 function gather(rows) {
@@ -272,9 +307,10 @@ function prop(rows) {
   return rows;
 }
 function* idee(s, n) {
-  const { rows: raw, dots } = voxels(s.idea, [11, 16, 23][n]), total = raw.reduce((a, m) => a + m.size, 0), rows = prop(gather(raw)), far = bear(rows);
+  const { rows: raw, dots, marks } = voxels(s.idea, [11, 16, 23][n]), total = raw.reduce((a, m) => a + m.size, 0), rows = prop(gather(raw)), far = bear(rows);
   if (!rows.length) return 'leer';
   s.kept = rows.reduce((a, m) => a + m.size, 0) / (total || 1);
+  for (const g of marks) { spot(rows, far, g); s.spotted = true; }
   for (const [x, h, z, c] of dots) {
     let best = null, min = 9;
     rows.forEach((m, i) => { for (const k of m.keys()) { const [a, b] = xz(k), e = Math.hypot(a + 0.5 - x, (i + 0.5 - h) * UP, b + 0.5 - z); if (e < min && !far[i].get(k) && SIDES.some(([p, q]) => !m.has(key(a + p, b + q)))) { min = e; best = [m, k]; } } });
