@@ -9,7 +9,7 @@ import { store, save, take } from './store.js';
 import { cleanNr, findSet, known, apply, fresher } from './sets.js';
 import { searchSets } from './names.js';
 import { readWish } from './wish.js';
-import { order, readIdea } from './idea.js';
+import { order, better, readIdea } from './idea.js';
 import { show, pic } from './view.js';
 import * as sound from './sound.js';
 
@@ -363,8 +363,9 @@ async function invent(idea = null) {
   await pause;
   if (off) return;
   if (!r.length) { w.remove(); return toast(free ? 'Das hat diesmal nicht geklappt. Versuch es noch einmal.' : 'Dafür reichen deine Steine nicht. Nimm eine andere Größe oder „Fehlende aufschreiben“.'); }
-  ideas = r.map(({ kept, ...m }) => ({ ...m, title: idea ? idea.name || 'Meine Idee' : TYPES[m.kind], ...(idea && { idea }) })); sound.hooray(); model(0);
+  ideas = r.map(({ kept, off, ...m }) => ({ ...m, title: idea ? idea.name || 'Meine Idee' : TYPES[m.kind], ...(idea && { idea }) })); sound.hooray(); model(0);
   if (size !== big) toast(`In ${SIZES[big]} ging es nicht, deshalb ist es jetzt ${SIZES[size]}.`); else if (r[0].kept < 0.85) toast('Ein Teil der Idee hätte nicht gehalten und fehlt deshalb.');
+  else if (size && r[0].off > 0.15) toast('Von der richtigen Farbe fehlen dir Steine. Kleiner wird es einfarbiger.');
 }
 
 /* ---------- Modell ---------- */
@@ -378,7 +379,7 @@ function model(i, saved = null) {
   const m = saved ?? ideas[i], lack = missing(m.pieces, store.stock), short = lack.reduce((a, l) => a + l.n, 0);
   page(`<div class="world">${SKY}<div class="stage"></div></div><div class="hud"><div class="head">${BACK}<div><h2>${esc(m.title)}</h2><p>${m.pieces.length} Teile. ${short ? `Dir ${short === 1 ? 'fehlt' : 'fehlen'} noch ${short}.` : 'Du hast alles da.'}</p></div>
   ${!saved && ideas.length > 1 ? `<div class="seg" style="flex:none;pointer-events:auto">${ideas.map((_, j) => `<button data-j="${j}" aria-pressed="${i === j}" aria-label="Entwurf ${j + 1}">${j + 1}</button>`).join('')}</div>` : ''}</div>
-  <div class="foot row"><button class="brick red" id="build">Nachbauen</button><button class="flat" id="bom">Teileliste</button>${saved ? '<button class="flat" id="del">Löschen</button>' : '<button class="flat" id="keep">Merken</button><button class="flat" id="more">Neu entwerfen</button>'}</div></div>`, saved ? savedList : m.idea ? gemini : design);
+  <div class="foot row"><button class="brick red" id="build">Nachbauen</button><button class="flat" id="bom">Teileliste</button>${saved ? '<button class="flat" id="del">Löschen</button>' : '<button class="flat" id="keep">Merken</button><button class="flat" id="more">Neu entwerfen</button>'}${m.idea ? '<button class="flat" id="mend">Mit Gemini verbessern</button>' : ''}</div></div>`, saved ? savedList : m.idea ? gemini : design);
   stage($('.stage'), m.pieces, { spin: true, lift: 0.05, plate: true });
   for (const b of all('.seg button')) b.onclick = () => { sound.click(); model(+b.dataset.j); };
   $('#build').onclick = () => { sound.click(); build(m, () => model(i, saved)); };
@@ -394,6 +395,11 @@ function model(i, saved = null) {
     if (store.saved.some((s) => s.seed === m.seed && s.pieces === m.pieces)) done();
     k.onclick = () => { const { idea, ...bare } = m, name = m.title, nr = store.saved.filter((s) => s.kind === m.kind && (!idea || s.title.startsWith(name + ' '))).length + 1; store.saved.unshift({ ...bare, id: Date.now(), title: `${name} ${nr}`, shot: still(m.pieces, 320, 240) }); if (save()) { sound.snap(); done(); toast(`Gemerkt als ${name} ${nr}.`); } else { store.saved.shift(); toast('Der Speicher ist voll. Lösch erst ein altes Modell.'); } };
     $('#more').onclick = () => { sound.click(); invent(m.idea); };
+    if (m.idea) $('#mend').onclick = () => {
+      sound.click(); dialog(`<h3>Was soll anders werden?</h3><textarea id="note" aria-label="Was soll anders werden?" placeholder="zum Beispiel: kürzere Ohren, längerer Schwanz"></textarea><p>Mach am besten vorher ein Bildschirmfoto vom Modell und häng es bei Gemini im selben Chat mit an. Dann sieht Gemini, was herausgekommen ist.</p><div class="row"><button class="flat" id="fix">Text kopieren</button><a class="flat" href="https://gemini.google.com/app" target="_blank" rel="noopener noreferrer">Gemini öffnen</a><button class="flat" id="paste">Neue Antwort einfügen</button><button class="flat close">Schließen</button></div>`);
+      $('#fix', sheet).onclick = async () => { const n = $('#note', sheet), t = better(m.idea.name, n.value); try { await navigator.clipboard.writeText(t); $('#fix', sheet).textContent = 'Kopiert'; } catch { n.value = t; n.select(); $('#fix', sheet).textContent = 'Markierten Text kopieren'; } };
+      $('#paste', sheet).onclick = () => { answer = ''; gemini(); const a = $('#answer'); a.scrollIntoView({ block: 'center' }); a.focus(); };
+    };
   }
 }
 

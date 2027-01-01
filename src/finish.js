@@ -53,7 +53,7 @@ export function* finish(s, kind) {
   const cells = (a) => { if (a.at !== undefined) return []; const [w, d] = size(a.p, a.r), h = a.side ? 3 : PART[a.p].h, o = []; for (let i = 0; i < w; i++) for (let j = 0; j < d; j++) for (let k = 0; k < h; k++) o.push(id(a.x + i, a.y + k, a.z + j)); if (PART[a.p].shape === 'bracket') { const W = wall(a); for (const [x, z] of W.cells) for (let k = 0; k < W.tall; k++) o.push(id(x, W.y + k, z)); } if (PART[a.p].nib !== undefined) { const [x, z] = nib(a); o.push(id(x, a.y, z)); } return o; };
   const free = (x, y, z, h = 1) => { for (let k = 0; k < h; k++) if (occ.has(id(x, y + k, z))) return false; return true; };
   const mark = (a, i) => cells(a).forEach((c) => occ.set(c, i)), wipe = (a) => cells(a).forEach((c) => occ.delete(c));
-  const want = (test, a) => test === ALL || test.includes(a.o);
+  const want = (test, a) => !(s.base && a.y < 3) && (test === ALL || test.includes(a.o)); // Bodenplatten eigener Ideen bleiben flach
   L.forEach(mark);
 
   /** Passende Farbe: gewünscht, ungezählt, ähnlichste. Zum Kaufen nur die gewünschte. */

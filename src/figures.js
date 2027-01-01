@@ -3,7 +3,7 @@
 // x, z in Noppen, i in Lagen. Vorn ist -z, seitlich gesehene Modelle schauen nach -x.
 import { put } from './plans.js';
 import { size } from './engine.js';
-import { PART } from './catalog.js';
+import { PARTS, PART, COLORS, isClear } from './catalog.js';
 import { bounds } from './idea.js';
 const key = (x, z) => `${x},${z}`, xz = (k) => k.split(',').map(Number), UP = 1.2;
 
@@ -282,7 +282,12 @@ function* idee(s, n) {
   }
   // Die Bodenplatte läuft unter den Beinen durch, statt von ihnen zerschnitten zu werden.
   const bare = rows[0] && [...rows[0].keys()].filter((k) => !rows[1]?.has(k)).map((k) => rows[0].get(k));
-  if (bare?.length > rows[0].size * 0.25) { const n = {}; for (const c of bare) n[c] = (n[c] ?? 0) + 1; const top = Object.keys(n).sort((a, b) => n[b] - n[a])[0]; for (const k of rows[0].keys()) if (rows[1]?.has(k)) rows[0].set(k, top); }
+  if (bare?.length > rows[0].size * 0.25) { const n = {}; for (const c of bare) n[c] = (n[c] ?? 0) + 1; const top = Object.keys(n).sort((a, b) => n[b] - n[a])[0]; for (const k of rows[0].keys()) if (rows[1]?.has(k)) rows[0].set(k, top);
+    // Eine Farbe für die ganze Platte: die gewünschte, sonst die, von der die meisten flachen Steine da sind.
+    const area = {}; for (const P of PARTS) if (P.gen === 'box' && P.h === 1) for (const [c, q] of Object.entries(s.stock[P.id] ?? {})) if (COLORS[c] && !isClear(c)) area[c] = (area[c] ?? 0) + q * P.w * P.d;
+    const most = Object.keys(area).sort((a, b) => area[b] - area[a])[0], need = rows[0].size * 2.5;
+    s.base = true; s.scheme.platte = s.free || !most || (area[top] ?? 0) >= need || area[most] < (area[top] ?? 0) * 1.3 ? top : most; for (const k of rows[0].keys()) if (rows[0].get(k) === top) rows[0].set(k, 'platte');
+  }
   let y = 0;
   for (let i = 0; i < rows.length; i++) {
     const m = rows[i], lo = rows[i - 1], wide = [...m.keys()].filter((k) => far[i].get(k) > 2).map(xz), flat = !i && [...m.keys()].filter((k) => !rows[1]?.has(k)).length > m.size * 0.25, solid = new Map(), plates = [new Map(), new Map(), new Map()];

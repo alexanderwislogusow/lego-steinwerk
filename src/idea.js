@@ -33,16 +33,28 @@ Bedeutung:
 - punkt: ein einzelner Farbtupfer auf der Oberfläche, für Augen, Nase oder Knöpfe.
 - Spätere Zeilen übermalen frühere.
 
+So gehst du vor (nicht hinschreiben, nur überlegen):
+1. Woran erkennt man das Motiv auf den ersten Blick, und womit könnte man es verwechseln? Mach die Merkmale deutlich, die den Unterschied ausmachen. Beispiele: Katze = runder Kopf, flache Schnauze, kurze spitze Dreiecksohren weit auseinander, langer Schwanz nach oben, Sitzhaltung. Hase = lange Ohren, Stummelschwanz. Hund = lange Schnauze, Schlappohren. Pferd = langer Hals, lange Beine.
+2. Stimmen die Proportionen? Der Kopf darf bei Tieren und Figuren groß sein, etwa ein Drittel der Höhe.
+3. Lies deine Liste noch einmal und stell dir den Umriss von der Seite und von vorn vor. Korrigiere, was nicht passt.
+
 Regeln:
-- Man muss das Motiv sofort an der Silhouette erkennen. Übertreibe, was typisch ist (Horn, Rüssel, Flügel, Ohren), und lass Kleinkram weg.
+- Das Modell wird klein gebaut, 24 entspricht oft nur 16 Noppen. Übertreibe, was typisch ist, und lass Kleinkram weg.
 - Nutze den Platz aus: Die längste Seite geht von 0 bis 24.
 - Alle Formen stecken ein Stück ineinander. Nichts schwebt. Was herunterhängt (Rüssel, Arme, Schwanz), liegt am Körper an oder reicht bis zum Boden.
 - Alles ist mindestens 2 dick, Beine und Hälse mindestens 3.
-- Das Modell steht von allein auf dem Boden. Was schmale Füße hat, bekommt eine Bodenplatte.
-- Tiere und Fahrzeuge zeigst du von der Seite, der Kopf oder die Front zeigt nach rechts.
+- Das Modell steht von allein. Eine Bodenplatte nur, wenn es sonst umfällt, dann knapp und 1 hoch.
+- Man sieht das Modell von vorn und etwas von rechts. Figuren, sitzende Tiere und alles mit Gesicht schauen nach vorn (kleines z): Augen nebeneinander auf der Vorderseite, gleiche Höhe, gleiches z. Nur lange Tiere auf vier Beinen und Fahrzeuge zeigst du von der Seite, Kopf oder Front nach rechts (großes x), Augen an den Kopfseiten.
+- Was aus dem Kopf ragt (Ohren, Hörner, Schnabel), ist unten mindestens 4 breit und ragt deutlich heraus. Zwischen zwei Ohren oder zwei Beinen bleiben mindestens 4 frei.
+- Wenige Farben: eine Hauptfarbe für den ganzen Körper, dazu eine oder zwei für Einzelheiten.
 - 8 bis 30 Formen reichen.
 - Erlaubte Farben: ${Object.values(NAMES).join(', ')}.${have.length ? `\n- Am meisten Steine habe ich in: ${have.map((c) => NAMES[c]).join(', ')}. Nimm für große Flächen möglichst diese Farben, wenn sie zum Motiv passen.` : ''}`;
 }
+
+/** Nachbessern im selben Chat. */
+export const better = (name, note) => `Die Steine sind gebaut, aber ${name ? `„${name}“` : 'das Modell'} passt noch nicht. Wenn ein Bildschirmfoto dabei ist, zeigt es das Ergebnis.
+${note.trim() ? `Das soll anders werden: ${note.trim()}` : 'Man erkennt das Motiv nicht gut genug.'}
+Vergleiche Umriss und Proportionen mit dem echten Vorbild und ändere, was nicht stimmt, ruhig deutlich. Schreib dann die vollständige Liste neu, genau in derselben Schreibweise, in einem einzigen Codeblock und ohne Bild.`;
 
 const SHAPES = [['quader', /quader|wurfel|kasten|block|box|cube/], ['zylinder', /zylinder|kegel|cylinder|cone|saule/], ['kugel', /kugel|ellipsoid|sphere|ball|\bei\b/], ['rolle', /rolle|\brad\b|wheel|disc|scheibe/], ['punkt', /punkt|dot|point|auge/]];
 const OTHER = { white: 'weiss', black: 'schwarz', red: 'rot', green: 'gruen', yellow: 'gelb', blue: 'blau', pink: 'rosa', purple: 'lila', brown: 'braun', gray: 'hellgrau', grey: 'hellgrau', magenta: 'rosa', cyan: 'hellblau', ocker: 'dunkelbeige', hautfarbe: 'beige' };

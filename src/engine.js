@@ -490,7 +490,7 @@ export async function generate(req, { ms = 2500, want = 3, stop = () => false } 
     while (performance.now() < until && out.length < pool) { run ??= tryOnce({ ...req, seed: seed++ }); const r = run.next(); if (r.done) { run = null; if (r.value) out.push(r.value); } }
     await new Promise((r) => setTimeout(r));
   }
-  return out.sort((a, b) => (a.off ?? 0) - (b.off ?? 0)).slice(0, want).map(({ off, ...m }) => m);
+  return out.sort((a, b) => (a.off ?? 0) - (b.off ?? 0)).slice(0, want).map(({ off, ...m }) => (m.kind === 'idee' ? { ...m, off } : m));
 }
 
 /* ---------- Anleitung ---------- */
