@@ -1,8 +1,8 @@
 // Alle Teile, die die App kennt. Maße: w (x) und d (z) in Noppen, h in Platten
 // (1 Stein = 3 Platten). nr ist die Nummer, die oft innen im Teil steht.
 // gen: was der Generator damit macht. 'box' füllt Flächen, 'alt' nur im
-// Totem, 'slope' für Dächer, 'extra' nur an besonderen Stellen, sonst wird
-// das Teil bloß gezählt.
+// Totem, 'slope' für Dächer, 'extra' nur an besonderen Stellen. Ohne gen
+// kommt das Teil höchstens beim Feinschliff dran (finish.js).
 const box = (group, h) => ([w, d, nr, g]) => ({ id: nr, nr, group, name: `${{ 3: 'Stein', 1: 'Platte' }[h]} ${w}x${d}`, w, d, h, shape: 'box', gen: 'box', g });
 // Weniger verbreitet: Der Generator nimmt sie nur, wenn sie im Bestand sind.
 const rare = (h) => (a) => ({ ...box(h === 3 ? 'Steine' : 'Platten', h)(a), rare: true });

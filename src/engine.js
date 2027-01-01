@@ -3,25 +3,52 @@
 // Vierteldrehungen. Bei Schrägen zeigt die tiefe Seite nach: 0 -z, 1 +x, 2 +z, 3 -x.
 import { PARTS, PART, ANY, COLORS, isClear } from './catalog.js';
 import { BIG } from './plans.js';
+import { finish, DIR } from './finish.js';
 
 export const size = (p, r) => (r % 2 ? [PART[p].d, PART[p].w] : [PART[p].w, PART[p].d]);
 const k2 = (y, x, z) => `${y}:${x}:${z}`;
 /** Noppen oben, als Mittelpunkte in halben Noppen. */
 export function studs(a) {
   const P = PART[a.p], [w, d] = size(a.p, a.r), out = [];
-  if (P.shape === 'jumper') return [[a.x * 2 + w, a.z * 2 + d]];
-  if (!['box', 'round', 'roundhole', 'pinbrick', 'slope', 'window', 'axle', 'cone'].includes(P.shape)) return out;
+  if (a.side) return out;
+  if (P.shape === 'jumper' || (P.shape === 'cone' && P.w > 1)) return [[a.x * 2 + w, a.z * 2 + d]];
+  if (!['box', 'round', 'roundhole', 'pinbrick', 'slope', 'window', 'axle', 'cone', 'side', 'side2', 'ribbed', 'masonry', 'log', 'gate', 'inverse', 'curvestud'].includes(P.shape)) return out;
+  // Bei den hohen Bogensteinen sitzt die Noppe versenkt, darauf wird nichts gebaut.
+  if (P.shape === 'curvestud') return P.h !== 3 ? out : backRow(a);
   for (let i = 0; i < w; i++) for (let j = 0; j < d; j++) {
-    if (P.shape === 'slope' && [j === 0, i === w - 1, j === d - 1, i === 0][a.r]) continue;
+    if (P.shape === 'slope' && (P.d > 2 ? !isBack(a, i, j) : [j === 0, i === w - 1, j === d - 1, i === 0][a.r])) continue;
     out.push([(a.x + i) * 2 + 1, (a.z + j) * 2 + 1]);
   }
   return out;
 }
-export function feet(a) {
+/** Die Reihe an der hohen Seite, gegenüber von a.r. */
+const isBack = (a, i, j) => { const [w, d] = size(a.p, a.r); return [j === d - 1, i === 0, j === 0, i === w - 1][a.r]; };
+function backRow(a) {
   const [w, d] = size(a.p, a.r), out = [];
+  for (let i = 0; i < w; i++) for (let j = 0; j < d; j++) if (isBack(a, i, j)) out.push([(a.x + i) * 2 + 1, (a.z + j) * 2 + 1]);
+  return out;
+}
+/** Wo das Teil unten auf Noppen greift. Seitlich angesteckte Teile tun das nicht. */
+export function feet(a) {
+  const [w, d] = size(a.p, a.r), out = [], P = PART[a.p];
+  if (a.side) return out;
+  if (P.shape === 'inverse') return backRow(a);
+  if (P.shape === 'gate') return [[a.x * 2 + 1, a.z * 2 + 1], [(a.x + w) * 2 - 1, (a.z + d) * 2 - 1]];
   for (let i = 0; i < w; i++) for (let j = 0; j < d; j++) out.push([(a.x + i) * 2 + 1, (a.z + j) * 2 + 1]);
   return out;
 }
+/** Alle Noppen und alle Anschlüsse eines Teils als Schlüssel. Seitliche Noppen: Feld davor und Richtung. */
+function plugs(a) {
+  const P = PART[a.p], o = studs(a).map(([x, z]) => k2(a.y + P.h, x, z));
+  if (!a.side && (P.shape === 'side' || P.shape === 'side2')) {
+    const [w, d] = size(a.p, a.r);
+    for (const r of P.shape === 'side2' ? [a.r, (a.r + 2) % 4] : [a.r]) for (let i = 0; i < w; i++) for (let j = 0; j < d; j++) if ([j === 0, i === w - 1, j === d - 1, i === 0][r]) o.push(`s${r}:${a.y}:${a.x + i + DIR[r][0]}:${a.z + j + DIR[r][1]}`);
+  }
+  return o;
+}
+const sockets = (a) => (a.side ? [`s${a.r}:${a.y}:${a.x}:${a.z}`] : feet(a).map(([x, z]) => k2(a.y, x, z)));
+/** Reihenfolge beim Bauen: von unten nach oben, seitlich Angestecktes nach seiner Lage. */
+const level = (a) => a.y + (a.side ? 0.5 : 0);
 /** Wofür ein Teil im Bestand abgezogen wird. */
 export const stockColor = (a) => (a.any ? ANY : a.c);
 
@@ -29,18 +56,18 @@ function rng(seed) { let t = seed >>> 0; return () => { t = (t + 0x6d2b79f5) >>>
 
 const GEN = { 1: PARTS.filter((p) => p.gen && p.gen !== 'extra' && p.h === 1), 3: PARTS.filter((p) => p.gen && p.gen !== 'extra' && p.h === 3) };
 
-/** Eine Baustelle: schon gesetzte Teile, Noppen und verbrauchter Vorrat. */
 /** Wie verschieden zwei Farben aussehen, 0 bis etwa 1. Durchsichtig passt nicht zu deckend. */
 const rgb = (c) => [1, 3, 5].map((i) => parseInt(COLORS[c][1].slice(i, i + 2), 16) / 255);
 const gaps = new Map();
-function apart(a, b) {
+export function apart(a, b) {
   const k = a + b; if (gaps.has(k)) return gaps.get(k);
   const A = rgb(a), B = rgb(b), g = Math.hypot(...A.map((v, i) => v - B[i])) / 1.73, mid = (v) => (v[0] + v[1] + v[2]) / 3;
   const tint = Math.hypot(...A.map((v, i) => v - mid(A) - B[i] + mid(B))) / 1.73, d = 0.5 * g + 0.8 * tint + (isClear(a) !== isClear(b) ? 0.4 : 0);
   gaps.set(k, d); return d;
 }
+/** Eine Baustelle: schon gesetzte Teile, Noppen und verbrauchter Vorrat. */
 class Site {
-  constructor(stock, scheme, free, rand) { Object.assign(this, { stock, scheme, free, rand, pieces: [], stud: new Map(), used: new Map() }); }
+  constructor(stock, scheme, free, rand) { Object.assign(this, { stock, scheme, free, rand, pieces: [], wishes: [], stud: new Map(), used: new Map() }); }
   left(p, c) { return (this.stock[p]?.[c] ?? 0) - (this.used.get(p + '|' + c) ?? 0); }
   /** Beste Farbe für ein Teil: gewünschte, dann ungezählte, dann irgendeine. */
   color(p, role) {
@@ -61,31 +88,33 @@ class Site {
     return this.free ? { c: want, q: PART[p].w * PART[p].d > 16 ? -14 : -6, missing: true } : null;
   }
   add(a) {
-    const i = this.pieces.push(a) - 1, top = a.y + PART[a.p].h, u = a.p + '|' + stockColor(a);
-    for (const [x, z] of studs(a)) this.stud.set(k2(top, x, z), i);
+    const i = this.pieces.length; this.reg(i, a); return i;
+  }
+  reg(i, a) {
+    const u = a.p + '|' + stockColor(a); this.pieces[i] = a;
+    for (const k of plugs(a)) this.stud.set(k, i);
     this.used.set(u, (this.used.get(u) ?? 0) + 1);
   }
-  undo(n) {
-    while (this.pieces.length > n) {
-      const a = this.pieces.pop(), u = a.p + '|' + stockColor(a);
-      for (const [x, z] of studs(a)) this.stud.delete(k2(a.y + PART[a.p].h, x, z));
-      this.used.set(u, this.used.get(u) - 1);
-    }
+  unreg(i) {
+    const a = this.pieces[i], u = a.p + '|' + stockColor(a);
+    for (const k of plugs(a)) if (this.stud.get(k) === i) this.stud.delete(k);
+    this.used.set(u, this.used.get(u) - 1);
   }
+  undo(n) { while (this.pieces.length > n) { this.unreg(this.pieces.length - 1); this.pieces.pop(); } }
   /** Welche Teile schon zusammenhängen: eine Gruppennummer je Teil. */
   groups() {
     const g = this.pieces.map((_, i) => i), find = (i) => { while (g[i] !== i) i = g[i] = g[g[i]]; return i; };
     this.pieces.forEach((a, i) => { for (const j of this.held(a)) g[find(i)] = find(j); });
     return g.map((_, i) => find(i));
   }
-  held(a) { const s = []; for (const [x, z] of feet(a)) { const i = this.stud.get(k2(a.y, x, z)); if (i !== undefined) s.push(i); } return s; }
+  held(a) { const s = []; for (const k of sockets(a)) { const i = this.stud.get(k); if (i !== undefined) s.push(i); } return s; }
   /** Setzt ein einzelnes besonderes Teil, wenn es da ist und hält. */
   extra(ids, x, y, z, role, r = 0, buy = false) {
     for (const p of ids) {
       if (!(buy && this.free) && !Object.values(this.stock[p] ?? {}).length) continue;
       const c = this.color(p, role);
       if (!c || (c.missing && !buy)) continue;
-      const a = { p, c: c.c, x, y, z, r, ...(c.any && { any: true }) };
+      const a = { p, c: c.c, x, y, z, r, o: role, ...(c.any && { any: true }) };
       if (y > 0 && !this.held(a).length) continue;
       this.add(a); return true;
     }
@@ -119,7 +148,7 @@ class Site {
             if (bridge && new Set(on.map((i) => part[i])).size < 2) continue;
             col ??= this.color(P.id, first.role) ?? false;
             if (!col) break cand;
-            a.c = col.c; if (col.any) a.any = true;
+            a.o = first.role; a.c = col.c; if (col.any) a.any = true;
             const joins = new Set(on).size - 1 + (part ? 5 * (new Set(on.map((i) => part[i])).size - 1) : 0);
             opts.push([w * d * (opt.small ? 0.1 : 0.9) + joins * 1.7 + col.q + (P.gen === 'slope' ? 9 : P.gen === 'alt' ? 4 : 0) + this.rand() * 2.5, a]);
           }
@@ -141,7 +170,7 @@ class Site {
             const [w, d] = size(P.id, r);
             for (let x = cx - w + 1; x <= cx; x++) spot: for (let z = cz - d + 1; z <= cz; z++) {
               for (let i = 0; i < w; i++) for (let j = 0; j < d; j++) if (open.get(`${x + i},${z + j}`)?.role !== first.role) continue spot;
-              const a = { p: P.id, x, y, z, r };
+              const a = { p: P.id, x, y, z, r, o: first.role };
               if (!y || this.held(a).length >= Math.ceil((w * d) / 4)) opts.push([w * d + this.rand(), a, true]);
             }
           }
@@ -206,6 +235,7 @@ const PLANS = {
       for (const [x, z, a, b] of sides) if (i >= a && i < b) { c.delete(`${x},${z}`); c.delete(`${x},${z + 1}`); }
       if (!s.layer(y, c)) return 'wand';
       if (i === 1) { for (const [x, z, a] of holes) if (a) s.extra(['60592'], x, y, z, 'fenster'); for (const [x, z] of sides) s.extra(['60592'], x, y, z, 'fenster', 1); }
+      if (i === 2) for (const x of [door - 1, door + 2]) s.wishes.push([x, y, 0, 0, ['33291', '6141'], 'rot']);
       y += 3;
     }
     for (let k = 0; k < D / 2 - 1; k++) {
@@ -218,7 +248,7 @@ const PLANS = {
     if (!s.fill(y, 1, rect(0, D / 2 - 1, W, 2, { role: 'dach' }))) return 'dach';
     const cx = door === 1 ? W - 2 : 1;
     for (let j = 0, t = y + 1; j < 2; j++, t += 3) if (!s.extra(['3062', '3005'], cx, t, D / 2 - 1, 'kamin')) break;
-    if (base) for (let x = 0; x < W; x++) if (x !== door && x !== door + 1 && rand() < 0.6) s.extra(['6141', '3024'], x, 1, -2 + ((rand() * 2) | 0), 'blume' + (x % 2));
+    if (base) for (let x = 0; x < W; x++) if (x !== door && x !== door + 1 && rand() < 0.6) s.extra(['33291', '6141', '3024'], x, 1, -2 + ((rand() * 2) | 0), 'blume' + (x % 2));
   },
   turm(s, n, rand) {
     const [W, H] = [[4, 5], [6, 7], [6, 11]][n], wall = { role: 'wand' }, body = ring(W, W, wall);
@@ -248,8 +278,8 @@ const PLANS = {
       y = 1;
     }
     for (let i = 0; i < 2; i++, y++) if (!s.fill(y, 1, rect(0, 1, L, 2, { role: 'unten' }))) return 'boden';
-    for (let i = 0; i <= (n === 2 ? 1 : 0); i++, y += 3) if (!s.layer(y, rect(0, 0, L, 4, { role: 'wand' }))) return 'wand';
-    for (const z of [0, 3]) { s.extra(['6141', '3024'], 0, y, z, 'licht'); s.extra(['6141', '3024'], L - 1, y, z, 'bremse'); }
+    for (let i = 0; i <= (n === 2 ? 1 : 0); i++, y += 3) if (!s.layer(y, i ? rect(L - 1, 3, 1, 1, { role: 'bremse' }, rect(L - 1, 0, 1, 1, { role: 'bremse' }, rect(0, 3, 1, 1, { role: 'licht' }, rect(0, 0, 1, 1, { role: 'licht' }, rect(0, 0, L, 4, { role: 'wand' }))))) : rect(0, 0, L, 4, { role: 'wand' }))) return 'wand';
+    if (n < 2) for (const z of [0, 3]) { s.extra(['6141', '3024'], 0, y, z, 'licht'); s.extra(['6141', '3024'], L - 1, y, z, 'bremse'); }
     const a = 2 + (rand() < 0.5 && n ? 1 : 0), b = L - 1;
     const c = rect(a, 0, 2, 4, { role: 'glas', dir: 3 });
     rect(a + 2, 0, b - a - 2, 4, { role: rand() < 0.5 ? 'glas' : 'wand' }, c);
@@ -287,15 +317,15 @@ export const isBig = (kind) => kind in BIG;
 export function check(pieces, stock = null) {
   const bad = [], stud = new Map(), group = pieces.map((_, i) => i), use = {};
   const find = (i) => { while (group[i] !== i) i = group[i] = group[group[i]]; return i; };
-  const room = (a) => { const [w, d] = size(a.p, a.r); return [a.x, a.x + w, a.y, a.y + PART[a.p].h, a.z, a.z + d]; };
+  const room = (a) => { const [w, d] = size(a.p, a.r); return [a.x, a.x + w, a.y, a.y + (a.side ? 3 : PART[a.p].h), a.z, a.z + d]; };
   const rooms = pieces.map(room);
-  pieces.forEach((a, i) => { for (const [x, z] of studs(a)) stud.set(k2(a.y + PART[a.p].h, x, z), i); });
+  pieces.forEach((a, i) => { for (const k of plugs(a)) stud.set(k, i); });
   pieces.forEach((a, i) => {
     const R = rooms[i];
     for (let j = 0; j < i; j++) { const Q = rooms[j]; if (R[0] < Q[1] && Q[0] < R[1] && R[2] < Q[3] && Q[2] < R[3] && R[4] < Q[5] && Q[4] < R[5]) bad.push(`Teil ${i} steckt in Teil ${j}`); }
     let on = 0;
-    for (const [x, z] of feet(a)) { const j = stud.get(k2(a.y, x, z)); if (j === undefined) continue; if (j > i) bad.push(`Teil ${i} kommt vor seiner Stütze`); group[find(i)] = find(j); on++; }
-    if (a.y > 0 && !on) bad.push(`Teil ${i} schwebt`);
+    for (const k of sockets(a)) { const j = stud.get(k); if (j === undefined) continue; if (j > i) bad.push(`Teil ${i} kommt vor seiner Stütze`); group[find(i)] = find(j); on++; }
+    if ((a.y > 0 || a.side) && !on) bad.push(`Teil ${i} schwebt`);
     if (stock) { const k = a.p + '|' + stockColor(a); use[k] = (use[k] ?? 0) + 1; if (use[k] > (stock[a.p]?.[stockColor(a)] ?? 0)) bad.push(`zu wenig ${k}`); }
   });
   if (new Set(pieces.map((_, i) => find(i))).size > 1) bad.push('zerfällt in mehrere Stücke');
@@ -346,12 +376,14 @@ function* tryOnce({ kind, size: n, stock, free, seed }) {
   const why = run?.next ? yield* run : run;
   if (why) { trace?.(why, s); return null; }
   yield;
+  yield* finish(s, kind);
+  yield;
   // Was am Ende nicht am großen Ganzen hängt, bleibt weg, wenn es nur Zierde ist.
   const g = isBig(kind) ? s.groups() : null, count = {};
   if (g) for (const i of g) count[i] = (count[i] ?? 0) + 1;
   const main = g && +Object.keys(count).sort((a, b) => count[b] - count[a])[0];
   if (g && count[main] < g.length * 0.9) { trace?.('lose ' + Object.values(count).sort((a, b) => b - a).slice(0, 4), s); return null; }
-  const pieces = s.pieces.map((a, i) => [a, i]).filter(([, i]) => !g || g[i] === main).sort(([a, i], [b, j]) => a.y - b.y || i - j).map(([a]) => (FLIP.has(kind) ? { ...a, x: -a.x - size(a.p, a.r)[0] } : a));
+  const pieces = s.pieces.map((a, i) => [a, i]).filter(([, i]) => !g || g[i] === main).sort(([a, i], [b, j]) => level(a) - level(b) || i - j).map(([{ o, ...a }]) => (FLIP.has(kind) ? { ...a, x: -a.x - size(a.p, a.r)[0], r: a.r % 2 && PART[a.p].gen !== 'box' ? 4 - a.r : a.r } : a));
   const bad = check(pieces, free ? null : stock);
   if (bad.length) { trace?.(bad, s); return null; }
   return { kind, size: n, seed, pieces };
@@ -373,7 +405,7 @@ export async function generate(req, { ms = 2500, want = 3, stop = () => false } 
 /** Teilt in Schritte auf: Lage für Lage, Nachbarn zusammen. */
 export function steps(pieces, most = 6) {
   const out = [], rows = new Map();
-  pieces.forEach((a, i) => { if (!rows.has(a.y)) rows.set(a.y, []); rows.get(a.y).push(i); });
+  pieces.forEach((a, i) => { const l = level(a); if (!rows.has(l)) rows.set(l, []); rows.get(l).push(i); });
   for (const [, row] of [...rows].sort((a, b) => a[0] - b[0])) {
     const mid = (i) => { const a = pieces[i], [w, d] = size(a.p, a.r); return [a.x + w / 2, a.z + d / 2]; };
     const todo = [...row].sort((a, b) => mid(a)[1] - mid(b)[1] || mid(a)[0] - mid(b)[0]), order = [todo.shift()];
@@ -394,12 +426,14 @@ export function replace(pieces, index, stock) {
   const n = s.pieces.length, ok = () => {
     const neu = s.pieces.slice(n), all = [...pieces.slice(0, index), ...neu, ...pieces.slice(index + 1)];
     // Teile auf gleicher Stelle, aber höherer Lage kommen später dran.
-    const sorted = all.map((a, i) => [a, i]).sort(([a, i], [b, j]) => a.y - b.y || i - j).map(([a]) => a);
+    const sorted = all.map((a, i) => [a, i]).sort(([a, i], [b, j]) => level(a) - level(b) || i - j).map(([{ o, ...a }]) => a);
     return check(sorted).length || neu.some((a) => missing(sorted, stock).some((m) => m.p === a.p && m.c === stockColor(a))) ? null : { pieces: sorted, added: neu };
   };
   const same = s.color(gone.p, 'x');
   if (same) { const { any, ...b } = gone; s.add({ ...b, c: same.c, ...(same.any && { any: true }) }); const r = ok(); if (r) return r; s.undo(n); }
-  if (P.h !== 1 && P.h !== 3) return null;
+  // Zierteile, auf denen nichts sitzt, dürfen notfalls fehlen.
+  const skip = () => { const all = pieces.filter((_, i) => i !== index); return check(all).length ? null : { pieces: all, added: [] }; };
+  if (gone.side || (P.h !== 1 && P.h !== 3)) return skip();
   const [w, d] = size(gone.p, gone.r), c = rect(gone.x, gone.z, w, d, { role: 'x', ...(P.gen === 'slope' && { dir: gone.r }) });
   const tries = [{}, { noSlope: true }];
   if (['3941', 'pin22', 'round22hole', '4032'].includes(gone.p)) tries.unshift({ alt: true });
@@ -408,5 +442,5 @@ export function replace(pieces, index, stock) {
     if (P.h === 3 ? s.layer(gone.y, c, opt) : s.fill(gone.y, 1, c, opt)) { const r = ok(); if (r) return r; }
     s.undo(n);
   }
-  return null;
+  return skip();
 }

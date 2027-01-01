@@ -7,6 +7,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { PART, COLORS, isClear } from './catalog.js';
 import { size } from './engine.js';
+import { DIR } from './finish.js';
 
 const U = 0.4, G = 0.015; // Höhe einer Platte, Luft zwischen Teilen
 const at = (g, x, y, z) => g.translate(x, y, z);
@@ -85,10 +86,15 @@ const dark = (c) => ['schwarz', 'dunkelblau', 'dunkelbraun', 'dunkelgruen', 'dun
 
 COLORS_EXTRA.forEach(([k, v]) => (mats[k] = new T.MeshStandardMaterial({ color: v, roughness: 0.5 })));
 const dot = at(new T.CylinderGeometry(0.29, 0.3, 0.19, 14, 1), 0, 0.095, 0), stripe = new T.BoxGeometry(2, 0.02, 0.16);
+/** Lage eines Teils im Raum. Seitlich angesteckte Teile liegen mit dem Rücken an der Wand. */
+function place(o, a) {
+  const [w, d] = size(a.p, a.r), [dx, dz] = a.side ? DIR[a.r] : [0, 0];
+  o.position.set(a.x + w / 2 - dx / 2, a.y * U + (a.side ? 0.6 : 0), a.z + d / 2 - dz / 2);
+  o.rotation.set(a.side ? -Math.PI / 2 : 0, -a.r * Math.PI / 2, 0, 'YXZ');
+  return o;
+}
 function mesh(a, plain = false) {
-  const m = new T.Mesh(geo(a.p), mat(a.c)), [w, d] = size(a.p, a.r);
-  m.position.set(a.x + w / 2, a.y * U, a.z + d / 2);
-  m.rotation.y = -a.r * Math.PI / 2;
+  const m = place(new T.Mesh(geo(a.p), mat(a.c)), a);
   m.castShadow = !isClear(a.c); m.receiveShadow = true;
   if (!plain) m.add(new T.LineSegments(edge(a.p), dark(a.c) ? pale : ink));
   return m;
@@ -99,7 +105,7 @@ function crowd(pieces) {
   for (const a of pieces) { const k = a.p + '|' + a.c; if (!lots.has(k)) lots.set(k, []); lots.get(k).push(a); }
   return [...lots.values()].map((l) => {
     const m = new T.InstancedMesh(geo(l[0].p), mat(l[0].c), l.length);
-    l.forEach((a, i) => { const [w, d] = size(a.p, a.r); one.position.set(a.x + w / 2, a.y * U, a.z + d / 2); one.rotation.y = -a.r * Math.PI / 2; one.updateMatrix(); m.setMatrixAt(i, one.matrix); });
+    l.forEach((a, i) => { place(one, a).updateMatrix(); m.setMatrixAt(i, one.matrix); });
     m.castShadow = !isClear(l[0].c); m.receiveShadow = true; m.frustumCulled = false;
     return m;
   });
@@ -108,7 +114,8 @@ function crowd(pieces) {
 function outlines(pieces) {
   return [[ink, pieces.filter((a) => !dark(a.c))], [pale, pieces.filter((a) => dark(a.c))]].filter(([, l]) => l.length).map(([stuff, l]) => {
     const src = l.map((a) => edge(a.p).attributes.position), out = new Float32Array(src.reduce((n, p) => n + p.count * 3, 0)); let o = 0;
-    l.forEach((a, i) => { const [w, d] = size(a.p, a.r), t = -a.r * Math.PI / 2, c = Math.cos(t), s = Math.sin(t), p = src[i]; for (let j = 0; j < p.count; j++) { const x = p.getX(j), z = p.getZ(j); out[o++] = a.x + w / 2 + x * c + z * s; out[o++] = a.y * U + p.getY(j); out[o++] = a.z + d / 2 - x * s + z * c; } });
+    const one = new T.Object3D(), v = new T.Vector3();
+    l.forEach((a, i) => { const p = src[i]; place(one, a).updateMatrix(); for (let j = 0; j < p.count; j++) { v.fromBufferAttribute(p, j).applyMatrix4(one.matrix).toArray(out, o); o += 3; } });
     return new T.LineSegments(new T.BufferGeometry().setAttribute('position', new T.BufferAttribute(out, 3)), stuff);
   });
 }

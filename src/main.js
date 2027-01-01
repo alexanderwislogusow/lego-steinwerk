@@ -73,12 +73,12 @@ function home() {
 /* ---------- Steine eintragen ---------- */
 let paint = ANY;
 function parts() {
-  page(`<div class="page"><div class="bar">${BACK}<h2>Meine Steine</h2><button class="flat" id="list">Liste einlesen</button></div>
+  page(`<div class="page"><div class="bar">${BACK}<h2>Meine Steine</h2></div>
   <div class="paint"><p>Farbe wählen, dann zählen: <b id="pname"></b></p><div class="dots"><button class="dot any" data-c="${ANY}">Farbe egal</button>${Object.entries(COLORS).map(([c, [n, k]]) => `<button class="dot" data-c="${c}" style="--k:${k}" aria-label="${n}" title="${n}"></button>`).join('')}</div></div>
-  <div class="body"><form class="setbox" id="setform"><label for="setnr">Hast du ein Set? Gib die Nummer vom Karton oder der Anleitung ein.</label><div><input id="setnr" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="10698"><button class="flat">Suchen</button></div><p class="bad" id="seterr" role="alert"></p>${store.sets.length ? `<div class="mine">${store.sets.map((s, i) => `<button type="button" class="flat" data-set="${i}">${esc(s.nr)} ${esc(s.name)}</button>`).join('')}</div>` : ''}</form><div id="asks"></div>${GROUPS.map((g) => `<h3>${g}</h3><div class="grid">${PARTS.filter((p) => p.group === g).map((p) => `<div class="part" data-p="${p.id}"></div>`).join('')}</div>`).join('')}</div>
+  <div class="body"><div class="tools"><button class="flat" id="list">Liste einlesen</button><button class="flat" id="wipe">Alles löschen</button></div><form class="setbox" id="setform"><label for="setnr">Hast du ein Set? Gib die Nummer vom Karton oder der Anleitung ein.</label><div><input id="setnr" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="10698"><button class="flat">Suchen</button></div><p class="bad" id="seterr" role="alert"></p>${store.sets.length ? `<div class="mine">${store.sets.map((s, i) => `<button type="button" class="flat" data-set="${i}">${esc(s.nr)} ${esc(s.name)}</button>`).join('')}</div>` : ''}</form><div id="asks"></div>${GROUPS.map((g) => `<h3>${g}</h3><div class="grid">${PARTS.filter((p) => p.group === g).map((p) => `<div class="part" data-p="${p.id}"></div>`).join('')}</div>`).join('')}</div>
   <div class="dock"><p id="sum"></p><button class="brick red" id="go">Modell entwerfen</button></div></div>`);
   const color = () => { for (const b of all('.dot')) b.setAttribute('aria-pressed', b.dataset.c === paint); $('#pname').textContent = colorName(paint); };
-  const sum = () => { const n = totalAll(store.stock); $('#sum').textContent = `${many(n, 'Teil', 'Teile')} eingetragen. Du musst nicht alles zählen, die häufigsten reichen.`; };
+  const sum = () => { const n = totalAll(store.stock); $('#sum').textContent = `${many(n, 'Teil', 'Teile')} eingetragen`; $('#wipe').disabled = !n && !store.sets.length && !store.open.length; };
   const one = (el) => {
     const p = PART[el.dataset.p], s = store.stock[p.id] ?? {}, n = total(store.stock, p.id), here = s[paint] ?? 0;
     el.classList.toggle('none', !n);
@@ -100,6 +100,11 @@ function parts() {
   for (const b of all('.dot')) b.onclick = () => { sound.click(); paint = b.dataset.c; color(); redraw(); };
   $('#go').onclick = () => { sound.click(); design(); };
   $('#list').onclick = () => { sound.click(); lists(); };
+  $('#wipe').onclick = () => {
+    sound.click();
+    dialog(`<h3>Alle Steine löschen?</h3><p>${many(totalAll(store.stock), 'Teil wird', 'Teile werden')} gelöscht${store.sets.length ? `, auch ${store.sets.length === 1 ? 'dein Set' : `deine ${store.sets.length} Sets`}` : ''}. Gemerkte Modelle bleiben. Das lässt sich nicht rückgängig machen.</p><div class="row"><button class="flat danger" id="sure">Alles löschen</button><button class="flat close">Behalten</button></div>`);
+    $('#sure', sheet).onclick = () => { store.stock = {}; store.sets = []; store.open = []; keep(); sheet.close(); sound.click(); parts(); toast('Alle Steine sind gelöscht.'); };
+  };
   for (const b of all('[data-set]')) b.onclick = (e) => { e.stopPropagation(); sound.click(); setPage(store.sets[+b.dataset.set], true); };
   let busy = false;
   $('#setform').onsubmit = async (e) => {
@@ -186,11 +191,11 @@ function design() {
   <div class="dock"><p id="say"></p><button class="brick red" id="go">Entwerfen</button></div></div>`);
   const fits = {};
   const draw = () => {
-    for (const b of all('.pick button')) { const k = b.dataset.k; b.setAttribute('aria-pressed', k === kind); const f = fits[k]; $(':scope > small', b).textContent = !f ? 'wird geprüft' : f.length ? `geht mit deinen Steinen: ${f.map(([i]) => SIZES[i]).join(', ')}` : 'dafür fehlen noch Steine'; }
+    for (const b of all('.pick button')) { const k = b.dataset.k; b.setAttribute('aria-pressed', k === kind); const f = fits[k]; $(':scope > small', b).textContent = !f ? 'wird geprüft' : f.length ? `geht: ${f.map(([i]) => SIZES[i]).join(', ')}` : 'zu wenig Steine'; }
     for (const b of all('#size button')) b.setAttribute('aria-pressed', +b.dataset.n === big);
     for (const b of all('#free button')) b.setAttribute('aria-pressed', !!b.dataset.f === free);
     const here = fits[kind]?.find(([i]) => i === big);
-    $('#say').textContent = free ? 'Zu jedem Entwurf gibt es eine Liste, was noch fehlt.' : fits[kind] && !here ? `${TYPES[kind]} in ${SIZES[big]}: Dafür reichen deine Steine wahrscheinlich nicht.` : `Ich nehme nur Steine, die du eingetragen hast.${here ? ` Das werden etwa ${here[1]} Teile.` : ''}`;
+    $('#say').textContent = free ? 'Du bekommst eine Liste, was noch fehlt.' : fits[kind] && !here ? `${TYPES[kind]} in ${SIZES[big]}: Dafür reichen deine Steine wahrscheinlich nicht.` : here ? `Nur mit deinen Steinen, etwa ${here[1]} Teile.` : 'Nur mit deinen Steinen.';
   };
   for (const b of all('.pick button')) b.onclick = () => { sound.click(); kind = b.dataset.k; picked = true; draw(); };
   for (const b of all('#size button')) b.onclick = () => { sound.click(); big = +b.dataset.n; picked = true; draw(); };
@@ -301,7 +306,8 @@ function build(m, back) {
     const rest = m.pieces.filter((b) => !before.has(b));
     st = [...kept, ...makeSteps(rest, perStep(m)).map((s) => s.map((j) => idx.get(rest[j])))];
     if (m.id) keep();
-    room(); draw(); sound.snap(); toast(`Ersetzt durch: ${lots(r.added).map((l) => `${l.list.length}× ${PART[l.p].name}, ${label(l)}`).join(' und ')}.`);
+    if (at >= st.length) at = st.length - 1;
+    room(); draw(); sound.snap(); toast(!r.added.length ? 'Lass das Teil einfach weg, es ist nur Zierde.' : `Ersetzt durch: ${lots(r.added).map((l) => `${l.list.length}× ${PART[l.p].name}, ${label(l)}`).join(' und ')}.`);
   };
   draw();
 }

@@ -29,6 +29,18 @@ for (const [name, stock] of Object.entries(stocks)) for (const kind of kinds) fo
 const a = load(start); if (JSON.stringify(load(writeList(a))) !== JSON.stringify(a)) fail('Liste rundreise');
 if (!check([{ p: '3001', c: 'rot', x: 0, y: 0, z: 0, r: 0 }, { p: '3001', c: 'rot', x: 9, y: 0, z: 0, r: 0 }]).length) fail('Prüfung zu lasch');
 if (!check([{ p: '3001', c: 'rot', x: 0, y: 0, z: 0, r: 0 }, { p: '3001', c: 'rot', x: 1, y: 2, z: 0, r: 0 }]).length) fail('Prüfung zu lasch');
+/* Sonderteile: seitlich nur an einer seitlichen Noppe, Überhang greift nur innen, auf Fliesen hält nichts */
+{
+  const t = (p, x, y, z, r = 0, more) => ({ p, c: 'rot', x, y, z, r, ...more }), good = (n, ...l) => { const e = check(l); if (e.length) fail(n, e); }, wrong = (n, ...l) => { if (!check(l).length) fail('Prüfung zu lasch:', n); };
+  const lamp = (r, x, z) => t('98138', x, 0, z, r, { side: true });
+  good('Lampe', t('87087', 0, 0, 0, 3), lamp(3, -1, 0)); wrong('Lampe auf falscher Seite', t('87087', 0, 0, 0, 1), lamp(3, -1, 0)); wrong('Lampe an glatter Wand', t('3005', 0, 0, 0), lamp(3, -1, 0));
+  good('Lampen auf zwei Seiten', t('47905', 0, 0, 0, 0), lamp(0, 0, -1), lamp(2, 0, 1)); wrong('Lampe vor ihrem Stein', lamp(3, -1, 0), t('87087', 0, 0, 0, 3));
+  good('umgekehrt', t('3005', 0, 0, 1), t('3665', 0, 3, 0, 0), t('3005', 0, 6, 0)); wrong('umgekehrt falsch herum', t('3005', 0, 0, 0), t('3665', 0, 3, 0, 0));
+  wrong('Stein auf Fliese', t('3001', 0, 0, 0), t('3068', 0, 3, 0), t('3003', 0, 4, 0)); good('Tor', t('3005', 0, 0, 0), t('3005', 3, 0, 0), t('3659', 0, 3, 0)); wrong('Tor nur in der Mitte', t('3004', 1, 0, 0), t('3659', 0, 3, 0));
+  // Aus beiden Kisten müssen die Sonderteile auch wirklich vorkommen.
+  const { readLots, apply } = await import('./src/sets.js'), stock = {}; for (const nr of ['10698', '10696']) apply(stock, { lots: readLots((await import(`./public/sets/${nr.slice(-2)}.js`)).default[nr][3]) }, 1);
+  for (const [kind, least] of [['haus', 5], ['auto', 3], ['burg', 25], ['villa', 20], ['lkw', 30], ['schiff', 15], ['flugzeug', 40], ['dino', 35]]) { const m = attempt({ kind, size: 1, stock, seed: 77 }) ?? attempt({ kind, size: 1, stock, seed: 78 }), n = m?.pieces.filter((a) => !PARTS.find((p) => p.id === a.p).gen).length ?? 0; if (n < least) fail('kaum Sonderteile', kind, n); }
+}
 /* Sets */
 {
   const { cleanNr, readLots, known, apply } = await import('./src/sets.js');

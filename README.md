@@ -28,6 +28,7 @@ Unter „Meine Steine“ lassen sich ganze Sets über ihre Nummer eintragen. Die
 - `src/catalog.js` Teile, Farben, Listen
 - `src/engine.js` Baupläne, Generator, Prüfung, Schritte, Ersatzteile
 - `src/plans.js` große Baupläne: Burg, großes Haus, Lastwagen, Segelschiff, Flugzeug, Dinosaurier
+- `src/finish.js` Feinschliff mit besonderen Teilen: Bögen, Schrägen, Fliesen, Blumen, seitlich angesteckte Lampen
 - `src/view.js` 3D-Formen und Anzeige
 - `src/main.js` Oberfläche
 - `src/start.js` Startbestand von den Testfotos

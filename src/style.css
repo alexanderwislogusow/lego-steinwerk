@@ -73,3 +73,13 @@ input[type=number],textarea{border:var(--line);border-radius:5px;min-height:48px
 @media(max-width:760px){.hud .foot>.no{flex:1 1 calc(100% - 180px)}.hud .foot>#lost[hidden]{display:block;visibility:hidden}.hud .foot>.turn{flex:1 1 40%}}
 @media(max-width:760px){.hud .foot>.no{white-space:nowrap;font-size:44px}.hud .no small{font-size:13px;margin-left:8px}}
 @media(max-width:760px) and (max-aspect-ratio:5/4){.need button{font-size:11px;padding:2px 0}}
+.tools{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px}dialog .danger{background:#c9141b;color:#fff}
+/* Handy: Kopf und Fuß schmal, damit der Inhalt den Platz bekommt */
+@media(max-width:760px),(max-height:560px){
+.bar{padding:max(8px,env(safe-area-inset-top)) 12px 8px;gap:10px}.bar .back{width:44px;height:44px}.page .bar h2{font-size:20px;padding:8px 14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.page .paint{padding:8px 12px}.paint p{font-size:15px;margin-bottom:4px}.dot{width:38px;height:38px}.dot.any{padding:0 12px;font-size:15px}
+.body{padding:14px 12px 24px}.body>h3{font-size:18px;padding:6px 12px}
+.dock{flex-wrap:nowrap;gap:10px;padding:12px 12px max(8px,env(safe-area-inset-bottom))}.dock p{flex:0 1 auto;font-size:15px;line-height:1.25;padding:7px 10px}.dock .brick{min-height:46px;margin-top:6px;padding:8px 14px;font-size:18px;flex:none}
+.grid{gap:10px;margin:10px 0 22px}.part{padding:7px;gap:5px;min-height:0!important}.part .top{grid-template-columns:58px minmax(0,1fr);gap:6px}.part img{width:58px;height:50px}.part b{font-size:14px;min-height:0}.part .sum{font-size:19px;margin-top:2px}.part .plus button{min-height:40px}
+.setbox{padding:12px;margin-bottom:16px}.pick{gap:10px;margin:10px 0 20px}.pick b{font-size:18px;padding:9px 6px 0}.pick small{font-size:14px;min-height:0;padding:0 6px}.seg{margin:8px 0 18px}.seg button{min-height:48px}
+}
