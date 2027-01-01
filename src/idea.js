@@ -52,6 +52,13 @@ Regeln:
 }
 
 /** Nachbessern im selben Chat. */
+/** Nachbessern in einem Zug: mit Auftrag, alter Liste und Bild. */
+export const again = (wish, stock, old, name, note) => `${order(wish, stock)}
+
+So sah dein letzter Entwurf aus, das Bild zeigt das gebaute Ergebnis:
+${old}
+
+${better(name, note)}`;
 export const better = (name, note) => `Die Steine sind gebaut, aber ${name ? `„${name}“` : 'das Modell'} passt noch nicht. Wenn ein Bildschirmfoto dabei ist, zeigt es das Ergebnis.
 ${note.trim() ? `Das soll anders werden: ${note.trim()}` : 'Man erkennt das Motiv nicht gut genug.'}
 Vergleiche Umriss und Proportionen mit dem echten Vorbild und ändere, was nicht stimmt, ruhig deutlich. Schreib dann die vollständige Liste neu, genau in derselben Schreibweise, in einem einzigen Codeblock und ohne Bild.`;

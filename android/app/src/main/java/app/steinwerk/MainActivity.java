@@ -38,7 +38,7 @@ public class MainActivity extends Activity {
     // Von Google für App-Dateien reserviert, zeigt auf keinen echten Server.
     private static final String HOST = "appassets.androidplatform.net";
     private static final String CSP = "default-src 'self' data: blob: 'unsafe-inline'; "
-        + "connect-src 'self' data: blob:; "
+        + "connect-src 'self' data: blob: https://generativelanguage.googleapis.com; "
         + "object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'";
 
     private WebView web;

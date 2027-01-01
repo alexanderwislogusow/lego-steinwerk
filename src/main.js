@@ -9,7 +9,8 @@ import { store, save, take } from './store.js';
 import { cleanNr, findSet, known, apply, fresher } from './sets.js';
 import { searchSets } from './names.js';
 import { readWish } from './wish.js';
-import { order, better, readIdea } from './idea.js';
+import { order, better, again, readIdea } from './idea.js';
+import * as ai from './gemini.js';
 import { show, pic } from './view.js';
 import * as sound from './sound.js';
 
@@ -323,14 +324,47 @@ function design() {
 }
 /** Der Kopier-Weg: Auftrag an Gemini, Antwort zurück, Steinwerk baut und prüft. */
 let about = '', answer = '';
+/** Wartebild mit Abbrechen. Gibt zurück, ob abgebrochen wurde, und räumt auf. */
+function waiting(text) {
+  const w = document.createElement('div'); w.className = 'wait';
+  w.innerHTML = `<div class="stack" aria-hidden="true">${['#d3141b', '#ffcf26', '#1750b0', '#1f8a43'].map((c, i) => `<i style="--k:${c};animation-delay:${(3 - i) * 0.18}s"></i>`).join('')}</div><h2 role="status">${text}</h2><button class="flat">Abbrechen</button>`;
+  $('.view').append(w); const stop = new AbortController(), before = leave; leave = () => { stop.abort(); before(); };
+  $('button', w).onclick = () => { stop.abort(); w.remove(); };
+  return { stop: stop.signal, done: () => w.remove() };
+}
+/** Fragt Gemini direkt und baut die Antwort gleich. */
+async function direct(text, shot) {
+  const w = waiting('Gemini denkt nach');
+  try {
+    const t = await ai.ask(text, { shot, stop: w.stop }); if (w.stop.aborted) return; w.done();
+    const r = readIdea(t); if (!r.parts.some((g) => g.kind !== 'punkt')) return toast('Mit dieser Antwort konnte ich nichts bauen. Versuch es noch einmal.');
+    answer = t; r.name ||= about.slice(0, 40); await invent(r);
+  } catch (e) { if (w.stop.aborted) return; w.done(); toast(e.shown ? e.message : 'Das hat nicht geklappt. Versuch es noch einmal.'); if (e.bad) connect(); }
+}
+/** Den eigenen Schlüssel eintragen, prüfen oder löschen. */
+function connect(then = () => {}) {
+  const has = ai.key();
+  dialog(`<h3>Gemini verbinden</h3><p>Dafür brauchst du einen eigenen Schlüssel von Google:</p><ol class="how"><li>Tippe auf „Schlüssel holen“ und melde dich bei Google an.</li><li>Erstelle dort einen API-Schlüssel und kopiere ihn.</li><li>Füg ihn hier ein.</li></ol>
+  <input id="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Schlüssel" placeholder="${has ? 'Schlüssel ist eingetragen' : 'Schlüssel hier einfügen'}"><p id="keysay" role="status"></p>
+  <div class="row"><a class="flat" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Schlüssel holen</a><button class="flat" id="keep-key">Prüfen und speichern</button>${has ? '<button class="flat" id="drop-key">Schlüssel löschen</button>' : ''}<button class="flat close">Schließen</button></div>
+  <p class="fine">Der Schlüssel bleibt auf diesem Handy und geht nur an Google. Gib ihn niemandem. Ob und was Google berechnet, hängt von deinem Konto dort ab. Gesendet werden dein Wunsch, deine häufigsten Farben und beim Verbessern ein Bild des Modells.</p>`);
+  const say = $('#keysay', sheet), put = $('#keep-key', sheet);
+  put.onclick = async () => {
+    const k = $('#key', sheet).value.replace(/\s+/g, ''); if (k.length < 20 || !/^[\x21-\x7e]+$/.test(k)) { say.className = 'bad'; say.textContent = 'Das sieht nicht nach einem Schlüssel aus.'; return; }
+    put.disabled = true; say.className = ''; say.textContent = 'Wird geprüft';
+    try { await ai.test(k); if (!ai.setKey(k)) throw Object.assign(new Error('Der Schlüssel ließ sich nicht speichern.'), { shown: true }); sheet.close(); sound.hooray(); toast('Gemini ist verbunden.'); then(); } catch (e) { say.className = 'bad'; say.textContent = e.shown ? e.message : 'Das hat nicht geklappt.'; } finally { put.disabled = false; }
+  };
+  const d = $('#drop-key', sheet); if (d) d.onclick = () => { ai.setKey(''); sheet.close(); toast('Schlüssel gelöscht.'); then(); };
+}
 function gemini() {
+  const live = ai.possible() && ai.key();
   page(`<div class="page"><div class="bar">${BACK}<h2>Mit Gemini entwerfen</h2></div><div class="body"><ol class="steps">
-  <li><h3>Was soll es werden?</h3><input id="about" type="text" maxlength="200" autocomplete="off" aria-label="Was soll es werden?" placeholder="zum Beispiel: Einhorn mit Flügeln"><div class="row"><button class="flat" id="order">Auftrag kopieren</button></div><textarea id="full" hidden readonly aria-label="Auftrag zum Kopieren"></textarea></li>
-  <li><h3>Zu Gemini und zurück</h3><p>Füg den Auftrag bei Gemini ein und schick ihn ab. Ein Bild als Vorlage kannst du mit anhängen. Kopier dann die Antwort.</p><div class="row"><a class="flat" href="https://gemini.google.com/app" target="_blank" rel="noopener noreferrer">Gemini öffnen</a></div></li>
-  <li><h3>Antwort einfügen</h3><textarea id="answer" aria-label="Antwort von Gemini" placeholder="Hier lange drücken und „Einfügen“ wählen" spellcheck="false"></textarea><p id="heard" role="status"></p></li></ol>
+  <li><h3>Was soll es werden?</h3><input id="about" type="text" maxlength="200" autocomplete="off" aria-label="Was soll es werden?" placeholder="zum Beispiel: Einhorn mit Flügeln">${live ? '<p>Tippe unten auf „Entwerfen“. Gemini antwortet direkt, das dauert manchmal eine Minute.</p>' : ''}<div class="row">${live ? '<button class="flat" id="link">Schlüssel ändern</button>' : ai.possible() ? '<button class="flat" id="link">Ohne Kopieren: Gemini verbinden</button>' : ''}<button class="flat" id="order"${live ? ' hidden' : ''}>Auftrag kopieren</button></div><textarea id="full" hidden readonly aria-label="Auftrag zum Kopieren"></textarea></li>
+  ${live ? '<li hidden>' : '<li>'}<h3>Zu Gemini und zurück</h3><p>Füg den Auftrag bei Gemini ein und schick ihn ab. Ein Bild als Vorlage kannst du mit anhängen. Kopier dann die Antwort.</p><div class="row"><a class="flat" href="https://gemini.google.com/app" target="_blank" rel="noopener noreferrer">Gemini öffnen</a></div></li>
+  ${live ? '<li hidden>' : '<li>'}<h3>Antwort einfügen</h3><textarea id="answer" aria-label="Antwort von Gemini" placeholder="Hier lange drücken und „Einfügen“ wählen" spellcheck="false"></textarea><p id="heard" role="status"></p></li></ol>
   <h3>Wie groß?</h3><div class="seg" id="size">${SIZES.map((t, i) => `<button data-n="${i}">${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}</div>
   <h3>Mit welchen Steinen?</h3><div class="seg" id="free"><button data-f="">Nur mit meinen</button><button data-f="1">Fehlende aufschreiben</button></div></div>
-  <div class="dock"><p>Gefällt es dir nicht? Sag Gemini, was anders werden soll, und füg die neue Antwort ein.</p><button class="brick red" id="go">Entwerfen</button></div></div>`, design);
+  <div class="dock"><p>${live ? 'Gemini entwirft, Steinwerk baut und prüft.' : 'Gefällt es dir nicht? Sag Gemini, was anders werden soll, und füg die neue Antwort ein.'}</p><button class="brick red" id="go">Entwerfen</button></div></div>`, design);
   const field = $('#about'), box = $('#answer'), heard = $('#heard'); field.value = about; box.value = answer; field.oninput = () => { about = field.value; $('#full').hidden = true; };
   const read = () => {
     answer = box.value; const r = readIdea(answer), ok = r.parts.some((g) => g.kind !== 'punkt'); heard.className = ok || !answer.trim() ? '' : 'bad';
@@ -338,6 +372,7 @@ function gemini() {
     return ok ? r : null;
   };
   box.oninput = read; if (answer) read();
+  const link = $('#link'); if (link) link.onclick = () => { sound.click(); connect(gemini); };
   $('#order').onclick = async () => {
     sound.click(); const t = order(about, store.stock);
     try { await navigator.clipboard.writeText(t); toast('Auftrag kopiert. Jetzt bei Gemini einfügen.'); } catch { const f = $('#full'); f.value = t; f.hidden = false; f.focus(); f.select(); toast('Markiere den Text und kopiere ihn.'); }
@@ -345,7 +380,7 @@ function gemini() {
   const draw = () => { for (const b of all('#size button')) b.setAttribute('aria-pressed', +b.dataset.n === big); for (const b of all('#free button')) b.setAttribute('aria-pressed', !!b.dataset.f === free); };
   for (const b of all('#size button')) b.onclick = () => { sound.click(); big = +b.dataset.n; draw(); };
   for (const b of all('#free button')) b.onclick = () => { sound.click(); free = !!b.dataset.f; draw(); };
-  $('#go').onclick = () => { sound.click(); const r = read(); if (r) return invent(r); if (!answer.trim()) toast('Füg zuerst die Antwort von Gemini ein.'); heard.scrollIntoView({ block: 'center' }); };
+  $('#go').onclick = () => { sound.click(); if (live) { if (!about.trim()) { toast('Schreib zuerst, was es werden soll.'); return field.focus(); } return direct(order(about, store.stock)); } const r = read(); if (r) return invent(r); if (!answer.trim()) toast('Füg zuerst die Antwort von Gemini ein.'); heard.scrollIntoView({ block: 'center' }); };
   draw();
 }
 /** idea: gelesene Antwort aus dem Kopier-Weg, sonst das gewählte Modell. */
@@ -396,7 +431,9 @@ function model(i, saved = null) {
     k.onclick = () => { const { idea, ...bare } = m, name = m.title, nr = store.saved.filter((s) => s.kind === m.kind && (!idea || s.title.startsWith(name + ' '))).length + 1; store.saved.unshift({ ...bare, id: Date.now(), title: `${name} ${nr}`, shot: still(m.pieces, 320, 240) }); if (save()) { sound.snap(); done(); toast(`Gemerkt als ${name} ${nr}.`); } else { store.saved.shift(); toast('Der Speicher ist voll. Lösch erst ein altes Modell.'); } };
     $('#more').onclick = () => { sound.click(); invent(m.idea); };
     if (m.idea) $('#mend').onclick = () => {
-      sound.click(); dialog(`<h3>Was soll anders werden?</h3><textarea id="note" aria-label="Was soll anders werden?" placeholder="zum Beispiel: kürzere Ohren, längerer Schwanz"></textarea><p>Mach am besten vorher ein Bildschirmfoto vom Modell und häng es bei Gemini im selben Chat mit an. Dann sieht Gemini, was herausgekommen ist.</p><div class="row"><button class="flat" id="fix">Text kopieren</button><a class="flat" href="https://gemini.google.com/app" target="_blank" rel="noopener noreferrer">Gemini öffnen</a><button class="flat" id="paste">Neue Antwort einfügen</button><button class="flat close">Schließen</button></div>`);
+      const live = ai.possible() && ai.key();
+      sound.click(); dialog(`<h3>Was soll anders werden?</h3><textarea id="note" aria-label="Was soll anders werden?" placeholder="zum Beispiel: kürzere Ohren, längerer Schwanz"></textarea>${live ? '<p>Gemini bekommt dazu ein Bild von diesem Entwurf.</p><div class="row"><button class="flat" id="now">Verbessern</button><button class="flat close">Schließen</button></div>' : '<p>Mach am besten vorher ein Bildschirmfoto vom Modell und häng es bei Gemini im selben Chat mit an. Dann sieht Gemini, was herausgekommen ist.</p>'}<div class="row"${live ? ' hidden' : ''}><button class="flat" id="fix">Text kopieren</button><a class="flat" href="https://gemini.google.com/app" target="_blank" rel="noopener noreferrer">Gemini öffnen</a><button class="flat" id="paste">Neue Antwort einfügen</button><button class="flat close">Schließen</button></div>`);
+      if (live) $('#now', sheet).onclick = () => { const n = $('#note', sheet).value; sheet.close(); sound.click(); direct(again(about || m.title, store.stock, answer.slice(0, 8000), m.idea.name, n), still(m.pieces, 640, 640)); };
       $('#fix', sheet).onclick = async () => { const n = $('#note', sheet), t = better(m.idea.name, n.value); try { await navigator.clipboard.writeText(t); $('#fix', sheet).textContent = 'Kopiert'; } catch { n.value = t; n.select(); $('#fix', sheet).textContent = 'Markierten Text kopieren'; } };
       $('#paste', sheet).onclick = () => { answer = ''; gemini(); const a = $('#answer'); a.scrollIntoView({ block: 'center' }); a.focus(); };
     };
@@ -467,16 +504,17 @@ function savedList() {
   const f = $('#first'); if (f) f.onclick = () => { sound.click(); design(); };
 }
 function info() {
-  page(`<div class="page"><div class="bar">${BACK}<h2>Einstellungen und Infos</h2></div><div class="body"><div class="info"><div class="row"><button class="flat" id="snd"></button><button class="flat" id="list">Teileliste sichern oder einlesen</button><button class="flat" id="wipe">Alle Steine löschen</button></div>
+  page(`<div class="page"><div class="bar">${BACK}<h2>Einstellungen und Infos</h2></div><div class="body"><div class="info"><div class="row"><button class="flat" id="snd"></button><button class="flat" id="list">Teileliste sichern oder einlesen</button><button class="flat" id="wipe">Alle Steine löschen</button>${ai.possible() ? '<button class="flat" id="link">Gemini verbinden</button>' : ''}</div>
   <h3>Gut zu wissen</h3><p>Die App prüft bei jedem Entwurf, dass nichts schwebt, nichts ineinander steckt und alles zusammenhängt. Wie fest es in echt hält, zeigt erst der Aufbau.</p>
   <p>„Farbe egal“ heißt: Nimm irgendeine Farbe, die du davon hast. Auf dem Bildschirm siehst du dann nur einen Vorschlag.</p>
-  <p>Deine Steine und Modelle bleiben auf diesem Gerät. Ins Internet geht die App nur, um neue Versionen zu holen. Die installiert sie selbst, sobald du sie verlässt.</p>
-  <p>Beim Entwerfen mit Gemini kopierst du den Auftrag selbst hinüber. Darin stehen nur dein Wunsch und die Farben, von denen du viel hast.</p>
+  <p>Deine Steine und Modelle bleiben auf diesem Gerät. Ins Internet geht die App, um neue Versionen zu holen, und wenn du Gemini verbindest, für deine Entwürfe dort. Die installiert sie selbst, sobald du sie verlässt.</p>
+  <p>An Gemini gehen nur dein Wunsch, die Farben, von denen du viel hast, und beim Verbessern ein Bild des Modells.</p>
   <p>Die Teilelisten der Sets kommen von Rebrickable.com und stecken in der App. Seltene Farben ordne ich der ähnlichsten zu. Zwei kleine Felgen und ein Radhalter zählen zusammen als ein Radteil.</p>
   <p>Steinwerk ist ein privates Fan-Projekt, alles hier ist selbst gezeichnet. LEGO ist eine Marke der LEGO Gruppe, die dieses Projekt weder unterstützt noch autorisiert hat.</p><p>Version ${__BUILD__ || 'Vorschau'}</p></div></div></div>`);
   const s = () => ($('#snd').textContent = store.sound ? 'Ton ausschalten' : 'Ton einschalten'); s();
   $('#snd').onclick = () => { store.sound = !store.sound; keep(); s(); sound.wake(); sound.click(); };
   $('#list').onclick = () => { sound.click(); lists(); };
+  const link = $('#link'); if (link) link.onclick = () => { sound.click(); connect(); };
   let sure = false; $('#wipe').onclick = (e) => { if (!sure) { sure = true; e.target.textContent = 'Wirklich alle Steine löschen?'; return; } store.stock = {}; store.open = []; store.sets = []; keep(); toast('Alle Steine gelöscht. Gemerkte Modelle sind noch da.'); home(); };
 }
 /** In der Android-App: neue Version liegt bereit. */

@@ -4,6 +4,7 @@
 import { PARTS, PART, ANY, COLORS, isClear } from './catalog.js';
 import { BIG, fix, gear } from './plans.js';
 import { FIGURES } from './figures.js';
+import { HAND, build } from './hand.js';
 import { finish, DIR } from './finish.js';
 
 export const size = (p, r) => (r % 2 ? [PART[p].d, PART[p].w] : [PART[p].w, PART[p].d]);
@@ -461,11 +462,13 @@ const FLIP = new Set(['schiff', 'dino']);
 function* tryOnce({ kind, size: n, stock, free, seed, color, style, idea }) {
   const rand = rng(seed), s = new Site(stock, look(stock, rand, kind, color), !!free, rand); s.style = style; s.idea = idea; s.pure = kind in FIGURES; // bei kleinen Formen zählt die Farbe mehr als große Steine
   s.big = isBig(kind); s.flip = FLIP.has(kind);
-  const run = PLANS[kind](s, n, rand);
+  // Klein gibt es manches von Hand entworfen. Fehlen dafür Steine, springt die freie Form ein.
+  let hand = kind in HAND && n === 0 && !style; if (hand && build(s, kind, rand, apart)) { s.undo(0); hand = false; }
+  const run = hand ? null : PLANS[kind](s, n, rand);
   const why = run?.next ? yield* run : run;
   if (why) { trace?.(why, s); return null; }
   yield;
-  yield* finish(s, kind);
+  if (!hand) yield* finish(s, kind);
   yield;
   // Was am Ende nicht am großen Ganzen hängt, bleibt weg, wenn es nur Zierde ist.
   const g = isBig(kind) ? s.groups() : null, count = {};
