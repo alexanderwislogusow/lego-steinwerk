@@ -15,6 +15,10 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) +
 const many = (n, one, more) => `${n} ${n === 1 ? one : more}`;
 const BACK = '<button class="back" aria-label="Zurück"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4 7 12l8 8"/></svg></button>';
 const TYPES = { haus: 'Haus', turm: 'Turm', auto: 'Auto', totem: 'Totem' };
+// Eigener Schriftzug: jeder Buchstabe ist ein Stein.
+const LOGO = `<h1 class="logo" aria-label="Steinwerk">${[...'Steinwerk'].map((l, i) => `<span aria-hidden="true" class="l${i % 4}">${l}</span>`).join('')}</h1>`;
+const cloud = (x, y, s) => `<g transform="translate(${x} ${y}) scale(${s})"><path d="M0 40h150v-22h-22V0H64v14H34v10H0z"/></g>`;
+const SKY = `<svg class="sky" viewBox="0 0 1200 760" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><g fill="#fff" opacity=".9">${cloud(520, 90, 1)}${cloud(980, 190, 0.8)}${cloud(760, 40, 0.55)}</g><path fill="#62b6e8" d="M0 520h120v-40h120v-40h140v40h100v40h160v-60h120v-40h160v40h100v40h180v300H0z"/><path fill="#3f9b3c" d="M0 600h200v-30h260v30h300v-30h240v30h200v160H0z"/></svg>`;
 const SIZES = ['klein', 'mittel', 'groß'];
 
 let leave = () => {}, goBack = home, views = [];
@@ -44,10 +48,10 @@ function still(pieces, w = 360, h = 360) {
 /* ---------- Start ---------- */
 function home() {
   const n = totalAll(store.stock);
-  page(`<div class="home" style="height:100%"><div class="stage" aria-hidden="true"></div><div class="front"><div><h1>Steinwerk</h1><p class="sub">${n ? 'Ich entwerfe Modelle aus den Steinen, die du wirklich hast.' : 'Trag deine Steine ein, dann entwerfe ich dir Modelle dazu.'}</p></div>
+  page(`<div class="home">${SKY}<div class="stage" aria-hidden="true"></div><div class="front"><div>${LOGO}<p class="sub">${n ? 'Ich entwerfe Modelle aus den Steinen, die du wirklich hast.' : 'Trag deine Steine ein, dann entwerfe ich dir Modelle dazu.'}</p></div>
   <div><div class="menu"><button class="brick red" id="new">Neues Modell<small>entwerfen lassen</small></button><button class="brick yellow" id="parts">Meine Steine<small>${n ? many(n, 'Teil', 'Teile') + ' eingetragen' : 'hier geht es los'}</small></button><button class="brick" id="saved">Gemerkte Modelle<small>${store.saved.length || 'noch keine'}</small></button></div>
   <button class="link" id="info">Einstellungen und Infos</button></div></div></div>`);
-  stage($('.stage'), sample('haus', 1), { spin: true });
+  stage($('.stage'), sample('haus', 1), { spin: true, plate: true });
   for (const [id, f] of [['new', design], ['parts', parts], ['saved', savedList], ['info', info]]) $('#' + id).onclick = () => { sound.click(); f(); };
   news();
 }
@@ -125,7 +129,7 @@ function lists() {
 let kind = 'haus', big = 0, free = false, ideas = [], picked = false;
 const typePics = {};
 function design() {
-  page(`<div class="page"><div class="bar">${BACK}<h2>Neues Modell</h2></div><div class="body"><h3>Was soll es werden?</h3><div class="pick">${Object.entries(TYPES).map(([k, n]) => `<button data-k="${k}"><img src="${(typePics[k] ??= still(sample(k, 0)))}" alt="">${n}<small></small></button>`).join('')}</div>
+  page(`<div class="page"><div class="bar">${BACK}<h2>Neues Modell</h2></div><div class="body"><h3>Was soll es werden?</h3><div class="pick">${Object.entries(TYPES).map(([k, n]) => `<button data-k="${k}" class="box-${k}"><img src="${(typePics[k] ??= still(sample(k, 0)))}" alt=""><b>${n}</b><small></small></button>`).join('')}</div>
   <h3>Wie groß?</h3><div class="seg" id="size">${SIZES.map((s, i) => `<button data-n="${i}">${s[0].toUpperCase() + s.slice(1)}</button>`).join('')}</div>
   <h3>Mit welchen Steinen?</h3><div class="seg" id="free"><button data-f="">Nur mit meinen</button><button data-f="1">Fehlende aufschreiben</button></div></div>
   <div class="dock"><p id="say"></p><button class="brick red" id="go">Entwerfen</button></div></div>`);
@@ -171,7 +175,7 @@ function model(i, saved = null) {
   page(`<div class="stage"></div><div class="hud"><div class="head">${BACK}<div><h2>${esc(m.title)}</h2><p>${m.pieces.length} Teile. ${short ? `Dir ${short === 1 ? 'fehlt' : 'fehlen'} noch ${short}.` : 'Du hast alles da.'}</p></div>
   ${!saved && ideas.length > 1 ? `<div class="seg" style="flex:none;pointer-events:auto">${ideas.map((_, j) => `<button data-j="${j}" aria-pressed="${i === j}" aria-label="Entwurf ${j + 1}">${j + 1}</button>`).join('')}</div>` : ''}</div>
   <div class="foot row"><button class="brick red" id="build">Nachbauen</button><button class="flat" id="bom">Teileliste</button>${saved ? '<button class="flat" id="del">Löschen</button>' : '<button class="flat" id="keep">Merken</button><button class="flat" id="more">Neu entwerfen</button>'}</div></div>`, saved ? savedList : design);
-  stage($('.stage'), m.pieces, { spin: true, lift: 0.04 });
+  stage($('.stage'), m.pieces, { spin: true, lift: 0.04, plate: true });
   for (const b of all('.seg button')) b.onclick = () => { sound.click(); model(+b.dataset.j); };
   $('#build').onclick = () => { sound.click(); build(m, () => model(i, saved)); };
   $('#bom').onclick = () => {
@@ -240,7 +244,7 @@ function info() {
   <h3>Gut zu wissen</h3><p>Die App prüft bei jedem Entwurf, dass nichts schwebt, nichts ineinander steckt und alles zusammenhängt. Wie fest es in echt hält, zeigt erst der Aufbau.</p>
   <p>„Farbe egal“ heißt: Nimm irgendeine Farbe, die du davon hast. Auf dem Bildschirm siehst du dann nur einen Vorschlag.</p>
   <p>Deine Steine und Modelle bleiben auf diesem Gerät. Die App sucht höchstens nach einer neuen Version im Internet.</p>
-  <p>Steinwerk ist ein privates Fan-Projekt. LEGO ist eine Marke der LEGO Gruppe, die dieses Projekt weder unterstützt noch autorisiert hat.</p><p>Version ${__BUILD__ || 'Vorschau'}</p></div></div></div>`);
+  <p>Steinwerk ist ein privates Fan-Projekt, alles hier ist selbst gezeichnet. LEGO ist eine Marke der LEGO Gruppe, die dieses Projekt weder unterstützt noch autorisiert hat.</p><p>Version ${__BUILD__ || 'Vorschau'}</p></div></div></div>`);
   const s = () => ($('#snd').textContent = store.sound ? 'Ton ausschalten' : 'Ton einschalten'); s();
   $('#snd').onclick = () => { store.sound = !store.sound; keep(); s(); sound.wake(); sound.click(); };
   $('#list').onclick = () => { sound.click(); lists(); };

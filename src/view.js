@@ -2,6 +2,8 @@
 import * as T from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { ConvexGeometry } from 'three/examples/jsm/geometries/ConvexGeometry.js';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { PART, COLORS, isClear } from './catalog.js';
 import { size } from './engine.js';
@@ -9,9 +11,12 @@ import { size } from './engine.js';
 const U = 0.4, G = 0.015; // Höhe einer Platte, Luft zwischen Teilen
 const at = (g, x, y, z) => g.translate(x, y, z);
 const bx = (x0, x1, y0, y1, z0, z1) => at(new T.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+/** Steinkörper mit runden Kanten. Für Umrisslinien scharfkantig. */
+let sharp = false;
+const rb = (x0, x1, y0, y1, z0, z1) => (sharp ? bx(x0, x1, y0, y1, z0, z1) : at(new RoundedBoxGeometry(x1 - x0, y1 - y0, z1 - z0, 2, 0.035), (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2));
 const cy = (x, y, z, r, h, r2 = r, n = 20) => at(new T.CylinderGeometry(r2, r, h, n), x, y + h / 2, z);
 const ro = (g, rx, ry = 0, rz = 0) => g.applyMatrix4(new T.Matrix4().makeRotationFromEuler(new T.Euler(rx, ry, rz)));
-const nub = (x, y, z) => cy(x, y, z, 0.3, 0.19, 0.3, 16);
+const nub = (x, y, z) => (sharp ? cy(x, y, z, 0.3, 0.19, 0.3, 20) : at(new T.LatheGeometry([[0.3, 0], [0.3, 0.155], [0.29, 0.18], [0.265, 0.19], [0, 0.19]].map((p) => new T.Vector2(...p)), 22), x, y, z));
 const hull = (...p) => new ConvexGeometry(p.map((q) => new T.Vector3(...q)));
 const tube = (r, ...p) => new T.TubeGeometry(new T.CatmullRomCurve3(p.map((q) => new T.Vector3(...q))), 16, r, 8);
 /** Seitenprofil [z, y] über die Breite x0..x1. */
@@ -23,8 +28,8 @@ const nubs = (w, d, y, test = () => true) => { const o = []; for (let i = 0; i <
 const arc = (z0, y0, z1, y1) => Array.from({ length: 11 }, (_, i) => { const a = (i / 10) * Math.PI / 2; return [z0 + (z1 - z0) * (1 - Math.cos(a)), y0 + (y1 - y0) * Math.sin(a)]; });
 
 const SHAPES = {
-  box: (w, d, h) => [bx(G, w - G, 0, h, G, d - G), ...nubs(w, d, h)],
-  jumper: (w, d, h) => [bx(G, w - G, 0, h, G, d - G), nub(w / 2, h, d / 2)],
+  box: (w, d, h) => [rb(G, w - G, 0, h, G, d - G), ...nubs(w, d, h)],
+  jumper: (w, d, h) => [rb(G, w - G, 0, h, G, d - G), nub(w / 2, h, d / 2)],
   handleplate: (w, d, h) => [...SHAPES.box(w, d, h), bx(-0.35, 0, 0.1, 0.3, 0.1, 0.25), bx(-0.35, 0, 0.1, 0.3, 0.75, 0.9), at(ro(cy(0, -0.5, 0, 0.13, 1), Math.PI / 2), -0.4, 0.2, 0.5)],
   slope: (w, d, h) => [profile([[G, 0], [d - G, 0], [d - G, h], [1, h], [G, 0.2]], G, w - G), ...nubs(w, d, h, (i, j) => j === d - 1)],
   corner: (w, d, h) => [hull([0, 0, 0], [2, 0, 0], [0, 0, 2], [2, 0, 2], [0, 0.2, 0], [2, 0.2, 0], [0, 0.2, 2], [1, h, 1], [2, h, 1], [1, h, 2], [2, h, 2]), nub(1.5, h, 1.5)],
@@ -33,7 +38,7 @@ const SHAPES = {
   curvestud: (w, d, h) => [profile([[d - G, 0], [G, 0], ...arc(G, 0.3, d - 1, h), [d - 1, h - 0.3], [d - G, h - 0.3]], G, w - G), ...nubs(w, d, h - 0.3, (i, j) => j === d - 1)],
   wedgeL: (w, d, h) => [hull([1, 0, 0], [2, 0, 0], [0, 0, 2], [2, 0, 2], [1, h, 0], [2, h, 0], [1, h, 2], [2, h, 2], [0, 0.2, 2]), ...nubs(w, d, h, (i) => i === 1)],
   wedgeR: (w, d, h) => [hull([0, 0, 0], [1, 0, 0], [0, 0, 2], [2, 0, 2], [0, h, 0], [1, h, 0], [0, h, 2], [1, h, 2], [2, 0.2, 2]), ...nubs(w, d, h, (i) => i === 0)],
-  tile: (w, d, h) => [bx(G, w - G, 0.05, h, G, d - G), bx(0.06, w - 0.06, 0, 0.05, 0.06, d - 0.06)],
+  tile: (w, d, h) => [rb(G, w - G, 0.05, h, G, d - G), bx(0.06, w - 0.06, 0, 0.05, 0.06, d - 0.06)],
   roundtile: (w, d, h) => [cy(0.5, 0, 0.5, 0.48, h)],
   grille: (w, d, h) => [bx(G, w - G, 0, 0.12, G, d - G), ...[0, 1, 2, 3, 4].map((i) => bx(0.02 + i * 0.44, 0.2 + i * 0.44, 0.1, h, G, d - G)), bx(G, w - G, 0.1, h, G, 0.14), bx(G, w - G, 0.1, h, 0.86, 1 - G)],
   handletile: (w, d, h) => [bx(G, w - G, 0, h, G, d - G), bx(0.1, 0.3, h, h + 0.6, 0.4, 0.62), bx(1.7, 1.9, h, h + 0.6, 0.4, 0.62), bx(0.1, 1.9, h + 0.5, h + 0.7, 0.4, 0.62)],
@@ -56,19 +61,20 @@ const SHAPES = {
   twig: () => [tube(0.11, [0.5, 0, 0.5], [0.5, 0.5, 0.5], [0.5, 0.8, 0.5]), tube(0.1, [0.5, 0.75, 0.5], [0.3, 1, 0.5], [0.1, 1.3, 0.5]), tube(0.1, [0.5, 0.75, 0.5], [0.7, 1, 0.5], [0.95, 1.15, 0.5])]
 };
 const geos = {}, lines = {};
-function geo(id) {
-  if (geos[id]) return geos[id];
+function geo(id) { return (geos[id] ??= make(id)); }
+function make(id) {
   const P = PART[id], all = SHAPES[P.shape](P.w, P.d, P.h * U).map((g) => { const n = g.index ? g.toNonIndexed() : g; for (const k of Object.keys(n.attributes)) if (!['position', 'normal'].includes(k)) n.deleteAttribute(k); return n; });
-  return (geos[id] = at(mergeGeometries(all), -P.w / 2, 0, -P.d / 2));
+  return at(mergeGeometries(all), -P.w / 2, 0, -P.d / 2);
 }
-const edge = (id) => (lines[id] ??= new T.EdgesGeometry(geo(id), 35));
+function edge(id) { if (!lines[id]) { sharp = true; lines[id] = new T.EdgesGeometry(make(id), 35); sharp = false; } return lines[id]; }
 const mats = {};
-const mat = (c) => (mats[c] ??= new T.MeshStandardMaterial({ color: COLORS[c][1], roughness: c === 'gold' || c === 'silber' ? 0.35 : 0.42, metalness: c === 'gold' || c === 'silber' ? 0.4 : 0, side: T.DoubleSide, ...(isClear(c) && { transparent: true, opacity: 0.6 }) }));
-const ink = new T.LineBasicMaterial({ color: '#101820', transparent: true, opacity: 0.35 });
-const pale = new T.LineBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.4 });
+const mat = (c) => (mats[c] ??= new T.MeshPhysicalMaterial({ color: COLORS[c][1], clearcoat: 0.7, clearcoatRoughness: 0.14, envMapIntensity: 0.75, roughness: c === 'gold' || c === 'silber' ? 0.35 : 0.4, metalness: c === 'gold' || c === 'silber' ? 0.4 : 0, side: T.DoubleSide, ...(isClear(c) && { transparent: true, opacity: 0.6 }) }));
+const ink = new T.LineBasicMaterial({ color: '#101820', transparent: true, opacity: 0.22 });
+const pale = new T.LineBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.22 });
 const hot = new T.MeshBasicMaterial({ color: '#e0151c', side: T.BackSide });
 const dark = (c) => ['schwarz', 'dunkelblau', 'dunkelbraun', 'dunkelgruen', 'dunkelrot'].includes(c);
 
+const stub = nub(0, 0, 0);
 function mesh(a) {
   const m = new T.Mesh(geo(a.p), mat(a.c)), [w, d] = size(a.p, a.r);
   m.position.set(a.x + w / 2, a.y * U, a.z + d / 2);
@@ -77,9 +83,11 @@ function mesh(a) {
   m.add(new T.LineSegments(edge(a.p), dark(a.c) ? pale : ink));
   return m;
 }
-function lights(scene) {
-  scene.add(new T.HemisphereLight('#ffffff', '#b9cbd6', 2.1));
-  const sun = new T.DirectionalLight('#ffffff', 2.3);
+function lights(scene, r) {
+  const g = new T.PMREMGenerator(r), room = new RoomEnvironment();
+  scene.environment = g.fromScene(room, 0.03).texture; scene.environmentIntensity = 0.45; g.dispose();
+  scene.add(new T.HemisphereLight('#ffffff', '#b9cbd6', 0.85));
+  const sun = new T.DirectionalLight('#ffffff', 2.2);
   sun.position.set(-9, 20, -12);
   scene.add(sun);
   return sun;
@@ -88,14 +96,14 @@ let webgl;
 export function canShow() { if (webgl === undefined) { try { webgl = !!document.createElement('canvas').getContext('webgl2'); } catch { webgl = false; } } return webgl; }
 
 /** Modell zum Drehen. steps: Liste von Teilnummern je Schritt. */
-export function show(el, pieces, { spin = false, still = false, lift = 0 } = {}) {
+export function show(el, pieces, { spin = false, still = false, lift = 0, plate = false } = {}) {
   if (!canShow()) { el.innerHTML = '<p class="no3d">Dieses Gerät kann leider kein 3D anzeigen.</p>'; return { step() {}, mark() {}, dispose() {}, set() {} }; }
   const r = new T.WebGLRenderer({ antialias: true, alpha: true });
   r.setPixelRatio(Math.min(devicePixelRatio, 2));
   r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap;
   el.append(r.domElement);
   const scene = new T.Scene(), cam = new T.PerspectiveCamera(30, 1, 0.5, 400), ctl = new OrbitControls(cam, r.domElement);
-  const sun = lights(scene), body = new T.Group(); scene.add(body);
+  const sun = lights(scene, r), body = new T.Group(); scene.add(body);
   sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.03;
   const floor = new T.Mesh(new T.CircleGeometry(200, 40).rotateX(-Math.PI / 2), new T.ShadowMaterial({ opacity: 0.2 }));
   floor.receiveShadow = true; scene.add(floor);
@@ -103,10 +111,11 @@ export function show(el, pieces, { spin = false, still = false, lift = 0 } = {})
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   ctl.autoRotate = spin && !calm; ctl.addEventListener('start', () => (ctl.autoRotate = false));
   let all = [], fresh = [], t0 = 0, radius = 5;
+  const base = new T.Group(); scene.add(base);
   function frame() {
     const w = el.clientWidth, h = el.clientHeight; if (!w || !h) return;
     r.setSize(w, h); cam.aspect = w / h;
-    const f = Math.tan((cam.fov * Math.PI) / 360) * Math.min(1, cam.aspect), dist = (radius / f) * (still ? 1.08 : 1.28);
+    const f = Math.tan((cam.fov * Math.PI) / 360) * Math.min(1, cam.aspect), dist = (radius / f) * (still ? 1.08 : cam.aspect < 1 ? 1 : plate ? 1.42 : 1.28);
     const dir = cam.position.clone().sub(ctl.target); if (dir.length() < 0.1) dir.set(-0.62, 0.55, -1);
     cam.position.copy(ctl.target).add(dir.setLength(dist)); ctl.minDistance = dist * 0.3; ctl.maxDistance = dist * 1.7;
     if (lift) cam.setViewOffset(w, h, 0, h * lift, w, h);
@@ -117,9 +126,23 @@ export function show(el, pieces, { spin = false, still = false, lift = 0 } = {})
     const box = new T.Box3().setFromObject(body), s = box.getBoundingSphere(new T.Sphere());
     radius = s.radius; const old = ctl.target.clone(); ctl.target.copy(s.center); if (cam.position.lengthSq()) cam.position.add(s.center.clone().sub(old));
     floor.position.y = box.min.y;
+    if (plate) ground(box);
     const q = sun.shadow.camera; q.left = q.bottom = -radius * 1.5; q.right = q.top = radius * 1.5; q.far = 120; q.updateProjectionMatrix();
     sun.position.copy(s.center).add(new T.Vector3(-0.35, 1, -0.6).setLength(50)); sun.target.position.copy(s.center); scene.add(sun.target);
     frame();
+  }
+  /** Grundplatte mit Noppen. Autos stehen auf einer Straße. */
+  function ground(box) {
+    base.clear();
+    const road = box.min.y < -0.01, y = box.min.y, m = road ? 3 : 4, x0 = Math.floor(box.min.x) - m, x1 = Math.ceil(box.max.x) + m, z0 = Math.floor(box.min.z) - m, z1 = Math.ceil(box.max.z) + m;
+    const p = new T.Mesh(new RoundedBoxGeometry(x1 - x0, 0.24, z1 - z0, 3, 0.11).translate((x0 + x1) / 2, y - 0.12, (z0 + z1) / 2), mat(road ? 'dunkelgrau' : 'gruen')); p.receiveShadow = true; base.add(p);
+    if (road) for (let x = x0 + 1; x < x1 - 1; x += 3) base.add(new T.Mesh(new T.BoxGeometry(1.6, 0.02, 0.28).translate(x + 0.8, y + 0.011, z0 + 1.2), mat('weiss')));
+    else {
+      const s = new T.InstancedMesh(stub, mat('gruen'), (x1 - x0) * (z1 - z0)), q = new T.Matrix4(); let n = 0;
+      for (let x = x0; x < x1; x++) for (let z = z0; z < z1; z++) s.setMatrixAt(n++, q.makeTranslation(x + 0.5, y, z + 0.5));
+      s.receiveShadow = true; base.add(s);
+    }
+    floor.position.y = y - 0.24;
   }
   set(pieces);
   const ease = (x) => 1 - (1 - x) ** 3;
@@ -155,7 +178,7 @@ export function pic(id, color) {
   if (!canShow()) return 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect x="1" y="3" width="8" height="5" fill="${COLORS[c][1]}"/></svg>`);
   if (!studio) {
     const r = new T.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); r.setSize(180, 150);
-    studio = { r, scene: new T.Scene(), cam: new T.OrthographicCamera() }; lights(studio.scene);
+    studio = { r, scene: new T.Scene(), cam: new T.OrthographicCamera() }; lights(studio.scene, r);
   }
   const { r, scene, cam } = studio, m = mesh({ p: id, c, x: 0, y: 0, z: 0, r: 0 });
   scene.add(m);
