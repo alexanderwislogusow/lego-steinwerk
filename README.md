@@ -13,6 +13,10 @@ Danach aktualisiert sich die App selbst: Sie lädt neue Versionen im Hintergrund
 
 Dafür braucht das Repository das Secret `KEYSTORE_B64` mit dem festen Signierschlüssel (Alias und Passwort `steinwerk`). Der Workflow „Gerätetest“ prüft Start und Selbst-Update im Simulator.
 
+## Sets
+
+Unter „Meine Steine“ lassen sich ganze Sets über ihre Nummer eintragen. Die Teilelisten in `public/sets` stammen aus den [freien Tabellen von Rebrickable](https://rebrickable.com/downloads/). Neu erzeugen: `colors`, `parts`, `part_relationships`, `sets`, `inventories` und `inventory_parts` als `.csv.gz` in einen Ordner laden, dann `node tools/sets.mjs <Ordner> 10698`. Das zeigt auch, welche Teile der Katalog noch nicht kennt. Nach Änderungen am Katalog muss es neu laufen.
+
 ## Steine eintragen
 
 - Farbe wählen und bei jedem Teil +1, +5 oder +20 antippen.

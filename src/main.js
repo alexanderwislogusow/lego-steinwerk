@@ -6,6 +6,7 @@ import './style.css';
 import { PARTS, PART, GROUPS, COLORS, ANY, colorName, total, totalAll, change, readList, writeList } from './catalog.js';
 import { attempt, generate, steps as makeSteps, replace, missing, stockColor } from './engine.js';
 import { store, save, take } from './store.js';
+import { cleanNr, findSet, known, apply } from './sets.js';
 import { show, pic } from './view.js';
 import * as sound from './sound.js';
 
@@ -74,7 +75,7 @@ let paint = ANY;
 function parts() {
   page(`<div class="page"><div class="bar">${BACK}<h2>Meine Steine</h2><button class="flat" id="list">Liste einlesen</button></div>
   <div class="paint"><p>Farbe wählen, dann zählen: <b id="pname"></b></p><div class="dots"><button class="dot any" data-c="${ANY}">Farbe egal</button>${Object.entries(COLORS).map(([c, [n, k]]) => `<button class="dot" data-c="${c}" style="--k:${k}" aria-label="${n}" title="${n}"></button>`).join('')}</div></div>
-  <div class="body"><div id="asks"></div>${GROUPS.map((g) => `<h3>${g}</h3><div class="grid">${PARTS.filter((p) => p.group === g).map((p) => `<div class="part" data-p="${p.id}"></div>`).join('')}</div>`).join('')}</div>
+  <div class="body"><form class="setbox" id="setform"><label for="setnr">Hast du ein Set? Gib die Nummer vom Karton oder der Anleitung ein.</label><div><input id="setnr" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="10698"><button class="flat">Suchen</button></div><p class="bad" id="seterr" role="alert"></p>${store.sets.length ? `<div class="mine">${store.sets.map((s, i) => `<button type="button" class="flat" data-set="${i}">${esc(s.nr)} ${esc(s.name)}</button>`).join('')}</div>` : ''}</form><div id="asks"></div>${GROUPS.map((g) => `<h3>${g}</h3><div class="grid">${PARTS.filter((p) => p.group === g).map((p) => `<div class="part" data-p="${p.id}"></div>`).join('')}</div>`).join('')}</div>
   <div class="dock"><p id="sum"></p><button class="brick red" id="go">Modell entwerfen</button></div></div>`);
   const color = () => { for (const b of all('.dot')) b.setAttribute('aria-pressed', b.dataset.c === paint); $('#pname').textContent = colorName(paint); };
   const sum = () => { const n = totalAll(store.stock); $('#sum').textContent = `${many(n, 'Teil', 'Teile')} eingetragen. Du musst nicht alles zählen, die häufigsten reichen.`; };
@@ -99,7 +100,44 @@ function parts() {
   for (const b of all('.dot')) b.onclick = () => { sound.click(); paint = b.dataset.c; color(); redraw(); };
   $('#go').onclick = () => { sound.click(); design(); };
   $('#list').onclick = () => { sound.click(); lists(); };
+  for (const b of all('[data-set]')) b.onclick = (e) => { e.stopPropagation(); sound.click(); setPage(store.sets[+b.dataset.set], true); };
+  let busy = false;
+  $('#setform').onsubmit = async (e) => {
+    e.preventDefault(); if (busy) return;
+    const nr = cleanNr($('#setnr').value), err = $('#seterr'), form = e.target; err.textContent = '';
+    if (!nr) { err.textContent = 'Gib nur die Ziffern der Setnummer ein, zum Beispiel 10698.'; return; }
+    busy = true; sound.click();
+    try {
+      const s = await findSet(nr); if (!form.isConnected) return;
+      if (s) setPage(s); else err.textContent = `Die Nummer ${nr} kenne ich nicht. Schau noch einmal auf den Karton oder vorne auf die Anleitung.`;
+    } catch { if (form.isConnected) err.textContent = 'Die Setlisten lassen sich gerade nicht öffnen. Versuch es noch einmal.'; } finally { busy = false; }
+  };
   color(); sum(); asks(redraw);
+}
+/** Ein Set ansehen: vor dem Übernehmen fehlende Teile abziehen, danach wieder entfernen. */
+function setPage(s, mine = false) {
+  const n = known(s), have = s.lots.map((l) => l[2]), twice = !mine && store.sets.some((x) => x.nr === s.nr);
+  page(`<div class="page"><div class="bar">${BACK}<h2>Set ${esc(s.nr)}</h2></div><div class="body"><div class="setinfo"><h3>${esc(s.name)}</h3><p>${s.year}, ${many(s.count, 'Teil', 'Teile')} laut Liste. ${mine ? `${many(n, 'Teil', 'Teile')} davon hast du übernommen.` : !n ? 'Davon kenne ich leider noch keins.' : n >= s.count ? 'Ich kenne sie alle.' : `Davon kenne ich ${n}. Der Rest sind Sonderteile, mit denen ich noch nicht bauen kann.`}</p>${twice ? '<p><b>Dieses Set hast du schon eingetragen.</b> Übernimm es nur, wenn du es noch einmal hast.</p>' : ''}${!mine && n ? '<p>Fehlt etwas? Dann zieh es hier ab.</p>' : ''}</div>
+  <ul class="lots">${s.lots.map(([id, c, k], i) => `<li data-i="${i}"><img loading="lazy" alt=""><span>${PART[id].name}<small>${colorName(c)}</small></span>${mine ? `<b>${k}</b>` : `<button data-d="-1" aria-label="Eins weniger">−</button><b></b><button data-d="1" aria-label="Eins mehr">+</button>`}</li>`).join('')}</ul></div>
+  <div class="dock"><p id="sum"></p>${mine ? '<button class="flat" id="del">Set entfernen</button>' : `<button class="brick red" id="take" ${n ? '' : 'disabled'}>Übernehmen</button>`}</div></div>`, parts);
+  const seen = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { seen.unobserve(e.target); const [id, c] = s.lots[e.target.dataset.i]; $('img', e.target).src = pic(id, c); } }, { root: $('.body'), rootMargin: '300px' });
+  for (const li of all('.lots li')) seen.observe(li);
+  leave = () => seen.disconnect();
+  const sum = () => have.reduce((a, b) => a + b, 0);
+  const draw = (i) => { const li = $(`.lots li[data-i="${i}"]`), k = s.lots[i][2]; $('b', li).textContent = have[i] === k ? k : `${have[i]} von ${k}`; li.classList.toggle('less', have[i] < k); $('[data-d="-1"]', li).disabled = !have[i]; $('[data-d="1"]', li).disabled = have[i] === k; };
+  const say = () => { const k = sum(); $('#sum').textContent = mine ? 'Beim Entfernen ziehe ich die Teile wieder ab.' : k ? `${many(k, 'Teil kommt', 'Teile kommen')} zu deinen Steinen dazu.` : 'Es ist nichts zum Übernehmen da.'; if (!mine) $('#take').disabled = !k; };
+  say();
+  if (mine) {
+    let sure = false;
+    $('#del').onclick = (e) => { if (!sure) { sure = true; e.target.textContent = 'Wirklich entfernen?'; return; } apply(store.stock, s, -1); store.sets = store.sets.filter((x) => x !== s); keep(); sound.click(); parts(); toast(`Set ${s.nr} ist entfernt.`); };
+    return;
+  }
+  s.lots.forEach((_, i) => draw(i));
+  $('.lots').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; const i = +b.closest('li').dataset.i; have[i] = Math.min(s.lots[i][2], Math.max(0, have[i] + +b.dataset.d)); sound.click(); draw(i); say(); };
+  $('#take').onclick = () => {
+    const mineSet = { ...s, lots: s.lots.map(([id, c], i) => [id, c, have[i]]).filter((l) => l[2]) };
+    apply(store.stock, mineSet, 1); store.sets.push(mineSet); keep(); sound.hooray(); parts(); toast(`${many(sum(), 'Teil', 'Teile')} aus Set ${s.nr} übernommen.`);
+  };
 }
 function keep() { if (!save()) toast('Der Speicher ist voll, die Änderung ist nicht gesichert.'); }
 /** Fragen zu Teilen, die auf einem Foto nicht eindeutig waren. */
@@ -257,11 +295,12 @@ function info() {
   <h3>Gut zu wissen</h3><p>Die App prüft bei jedem Entwurf, dass nichts schwebt, nichts ineinander steckt und alles zusammenhängt. Wie fest es in echt hält, zeigt erst der Aufbau.</p>
   <p>„Farbe egal“ heißt: Nimm irgendeine Farbe, die du davon hast. Auf dem Bildschirm siehst du dann nur einen Vorschlag.</p>
   <p>Deine Steine und Modelle bleiben auf diesem Gerät. Ins Internet geht die App nur, um neue Versionen zu holen. Die installiert sie selbst, sobald du sie verlässt.</p>
+  <p>Die Teilelisten der Sets kommen von Rebrickable.com und stecken in der App. Seltene Farben ordne ich der ähnlichsten zu. Zwei kleine Felgen und ein Radhalter zählen zusammen als ein Radteil.</p>
   <p>Steinwerk ist ein privates Fan-Projekt, alles hier ist selbst gezeichnet. LEGO ist eine Marke der LEGO Gruppe, die dieses Projekt weder unterstützt noch autorisiert hat.</p><p>Version ${__BUILD__ || 'Vorschau'}</p></div></div></div>`);
   const s = () => ($('#snd').textContent = store.sound ? 'Ton ausschalten' : 'Ton einschalten'); s();
   $('#snd').onclick = () => { store.sound = !store.sound; keep(); s(); sound.wake(); sound.click(); };
   $('#list').onclick = () => { sound.click(); lists(); };
-  let sure = false; $('#wipe').onclick = (e) => { if (!sure) { sure = true; e.target.textContent = 'Wirklich alle Steine löschen?'; return; } store.stock = {}; store.open = []; keep(); toast('Alle Steine gelöscht. Gemerkte Modelle sind noch da.'); home(); };
+  let sure = false; $('#wipe').onclick = (e) => { if (!sure) { sure = true; e.target.textContent = 'Wirklich alle Steine löschen?'; return; } store.stock = {}; store.open = []; store.sets = []; keep(); toast('Alle Steine gelöscht. Gemerkte Modelle sind noch da.'); home(); };
 }
 /** In der Android-App: neue Version liegt bereit. */
 function news() {
