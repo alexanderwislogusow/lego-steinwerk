@@ -21,7 +21,7 @@ for (const [name, stock] of Object.entries(stocks)) for (const kind of kinds) fo
     if (!free) { const i = (seed * 7) % m.pieces.length, a = m.pieces[i], s2 = structuredClone(stock), c = stockColor(a);
       const used = m.pieces.filter((b) => b.p === a.p && stockColor(b) === c).length;
       change(s2, a.p, c, used - 1 - s2[a.p][c]); rep++;
-      const r = replace(m.pieces, i, s2); if (r) { repOk++; for (const e of check(r.pieces, s2)) fail('Ersatz', name, kind, e); } }
+      const r = replace(m.pieces, i, s2); if (r) { repOk++; if (m.pieces.filter((b) => !r.pieces.includes(b)).length !== 1) fail('Ersatz kopiert alte Teile'); for (const e of check(r.pieces, s2)) fail('Ersatz', name, kind, e); } }
   }
   console.log(name.padEnd(10), kind.padEnd(8), size, free ? 'frei' : 'nur ', `ok ${ok}/${N}`, 'Teile', ok ? Math.round(sum / ok) : '-', rep ? `Ersatz ${repOk}/${rep}` : '', Math.round((performance.now() - t) / N) + 'ms');
   if (free && !ok && !(kind === 'totem')) fail('frei geht nicht', name, kind, size);

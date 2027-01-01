@@ -426,7 +426,8 @@ export function replace(pieces, index, stock) {
   const n = s.pieces.length, ok = () => {
     const neu = s.pieces.slice(n), all = [...pieces.slice(0, index), ...neu, ...pieces.slice(index + 1)];
     // Teile auf gleicher Stelle, aber höherer Lage kommen später dran.
-    const sorted = all.map((a, i) => [a, i]).sort(([a, i], [b, j]) => level(a) - level(b) || i - j).map(([{ o, ...a }]) => a);
+    const sorted = all.map((a, i) => [a, i]).sort(([a, i], [b, j]) => level(a) - level(b) || i - j).map(([a]) => a);
+    for (const a of neu) delete a.o; // die alten Teile bleiben dieselben Objekte, daran hängt die Anleitung
     return check(sorted).length || neu.some((a) => missing(sorted, stock).some((m) => m.p === a.p && m.c === stockColor(a))) ? null : { pieces: sorted, added: neu };
   };
   const same = s.color(gone.p, 'x');

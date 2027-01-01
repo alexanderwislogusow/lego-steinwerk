@@ -266,10 +266,12 @@ function build(m, back) {
   <div class="foot"><div class="no" role="status"></div><span class="sp"></span><button class="flat" id="lost" hidden>Hab ich nicht</button><button class="brick turn" id="prev">Zurück</button><button class="brick red turn" id="next">Weiter</button></div></div>`, back);
   // Das Modell bekommt den Platz zwischen Teilekasten und Knöpfen. Gemessen wird am vollsten
   // Schritt, damit es beim Weiterblättern nicht hin und her springt.
-  const card = (l, i) => `<button data-i="${i}" aria-pressed="false"><img src="${pic(l.p, l.c)}" alt=""><b>${l.list.length}×</b><span>${PART[l.p].name}<br>${label(l)}</span></button>`;
+  const card = (l, i, _, bare) => `<button data-i="${i}" aria-pressed="false"><img ${bare === true ? '' : `src="${pic(l.p, l.c)}"`} alt=""><b>${l.list.length}×</b><span>${PART[l.p].name}<br>${label(l)}</span></button>`;
   const room = () => {
-    const box = $('.need'), now = box.innerHTML, full = st.map((s) => lots(m.pieces, s)).sort((a, b) => b.length - a.length)[0];
-    box.innerHTML = full.map(card).join(''); const r = box.getBoundingClientRect(), wide = matchMedia('(min-aspect-ratio:5/4)').matches; box.innerHTML = now;
+    const box = $('.need'), now = box.innerHTML;
+    let r = { bottom: 0, right: 0 };
+    for (const s of st) { box.innerHTML = lots(m.pieces, s).map((l, i) => card(l, i, 0, true)).join(''); const b = box.getBoundingClientRect(); r = { bottom: Math.max(r.bottom, b.bottom), right: Math.max(r.right, b.right) }; }
+    const wide = matchMedia('(min-aspect-ratio:5/4)').matches; box.innerHTML = now;
     for (const b of all('.need button')) b.onclick = () => choose(b);
     const s = $('.stage'); s.style.top = wide ? 0 : `${r.bottom + 6}px`; s.style.left = wide ? `${r.right + 6}px` : 0; s.style.bottom = `${innerHeight - $('.foot').getBoundingClientRect().top}px`;
   };
