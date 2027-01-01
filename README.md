@@ -9,7 +9,9 @@ Privates Fan-Projekt. LEGO ist eine Marke der LEGO Gruppe, die dieses Projekt we
 1. Rechts unter **Releases** die neueste Version öffnen und `steinwerk.apk` antippen.
 2. Android fragt, ob der Browser Apps installieren darf. Erlauben, dann installieren.
 
-Updates ohne Deinstallieren gehen nur, wenn das Repository das Secret `KEYSTORE_B64` mit einem festen Signierschlüssel hat (Alias und Passwort `steinwerk`).
+Danach aktualisiert sich die App selbst: Sie lädt neue Versionen im Hintergrund und installiert sie, sobald man sie verlässt (ab Android 12, darunter per Knopf auf dem Startbild). Beim ersten Mal fragt Android, ob Steinwerk Apps installieren darf.
+
+Dafür braucht das Repository das Secret `KEYSTORE_B64` mit dem festen Signierschlüssel (Alias und Passwort `steinwerk`). Der Workflow „Gerätetest“ prüft Start und Selbst-Update im Simulator.
 
 ## Steine eintragen
 
