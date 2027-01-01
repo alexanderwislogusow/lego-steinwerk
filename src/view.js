@@ -1,0 +1,170 @@
+// 3D-Anzeige: Formen der Teile, Modellansicht, kleine Teilebilder.
+import * as T from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { ConvexGeometry } from 'three/examples/jsm/geometries/ConvexGeometry.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { PART, COLORS, isClear } from './catalog.js';
+import { size } from './engine.js';
+
+const U = 0.4, G = 0.015; // Höhe einer Platte, Luft zwischen Teilen
+const at = (g, x, y, z) => g.translate(x, y, z);
+const bx = (x0, x1, y0, y1, z0, z1) => at(new T.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+const cy = (x, y, z, r, h, r2 = r, n = 20) => at(new T.CylinderGeometry(r2, r, h, n), x, y + h / 2, z);
+const ro = (g, rx, ry = 0, rz = 0) => g.applyMatrix4(new T.Matrix4().makeRotationFromEuler(new T.Euler(rx, ry, rz)));
+const nub = (x, y, z) => cy(x, y, z, 0.3, 0.19, 0.3, 16);
+const hull = (...p) => new ConvexGeometry(p.map((q) => new T.Vector3(...q)));
+const tube = (r, ...p) => new T.TubeGeometry(new T.CatmullRomCurve3(p.map((q) => new T.Vector3(...q))), 16, r, 8);
+/** Seitenprofil [z, y] über die Breite x0..x1. */
+function profile(pts, x0, x1) {
+  const g = new T.ExtrudeGeometry(new T.Shape(pts.map(([z, y]) => new T.Vector2(-z, y))), { depth: x1 - x0, bevelEnabled: false });
+  return at(ro(g, 0, Math.PI / 2), x0, 0, 0);
+}
+const nubs = (w, d, y, test = () => true) => { const o = []; for (let i = 0; i < w; i++) for (let j = 0; j < d; j++) if (test(i, j)) o.push(nub(i + 0.5, y, j + 0.5)); return o; };
+const arc = (z0, y0, z1, y1) => Array.from({ length: 11 }, (_, i) => { const a = (i / 10) * Math.PI / 2; return [z0 + (z1 - z0) * (1 - Math.cos(a)), y0 + (y1 - y0) * Math.sin(a)]; });
+
+const SHAPES = {
+  box: (w, d, h) => [bx(G, w - G, 0, h, G, d - G), ...nubs(w, d, h)],
+  jumper: (w, d, h) => [bx(G, w - G, 0, h, G, d - G), nub(w / 2, h, d / 2)],
+  handleplate: (w, d, h) => [...SHAPES.box(w, d, h), bx(-0.35, 0, 0.1, 0.3, 0.1, 0.25), bx(-0.35, 0, 0.1, 0.3, 0.75, 0.9), at(ro(cy(0, -0.5, 0, 0.13, 1), Math.PI / 2), -0.4, 0.2, 0.5)],
+  slope: (w, d, h) => [profile([[G, 0], [d - G, 0], [d - G, h], [1, h], [G, 0.2]], G, w - G), ...nubs(w, d, h, (i, j) => j === d - 1)],
+  corner: (w, d, h) => [hull([0, 0, 0], [2, 0, 0], [0, 0, 2], [2, 0, 2], [0, 0.2, 0], [2, 0.2, 0], [0, 0.2, 2], [1, h, 1], [2, h, 1], [1, h, 2], [2, h, 2]), nub(1.5, h, 1.5)],
+  inverse: (w, d, h) => [profile([[1, 0], [d - G, 0], [d - G, h], [G, h], [G, h - 0.2]], G, w - G), ...nubs(w, d, h)],
+  curve: (w, d, h) => [profile([[d - G, 0], [G, 0], ...arc(G, 0.15, d - G, h)], G, w - G)],
+  curvestud: (w, d, h) => [profile([[d - G, 0], [G, 0], ...arc(G, 0.3, d - 1, h), [d - 1, h - 0.3], [d - G, h - 0.3]], G, w - G), ...nubs(w, d, h - 0.3, (i, j) => j === d - 1)],
+  wedgeL: (w, d, h) => [hull([1, 0, 0], [2, 0, 0], [0, 0, 2], [2, 0, 2], [1, h, 0], [2, h, 0], [1, h, 2], [2, h, 2], [0, 0.2, 2]), ...nubs(w, d, h, (i) => i === 1)],
+  wedgeR: (w, d, h) => [hull([0, 0, 0], [1, 0, 0], [0, 0, 2], [2, 0, 2], [0, h, 0], [1, h, 0], [0, h, 2], [1, h, 2], [2, 0.2, 2]), ...nubs(w, d, h, (i) => i === 0)],
+  tile: (w, d, h) => [bx(G, w - G, 0.05, h, G, d - G), bx(0.06, w - 0.06, 0, 0.05, 0.06, d - 0.06)],
+  roundtile: (w, d, h) => [cy(0.5, 0, 0.5, 0.48, h)],
+  grille: (w, d, h) => [bx(G, w - G, 0, 0.12, G, d - G), ...[0, 1, 2, 3, 4].map((i) => bx(0.02 + i * 0.44, 0.2 + i * 0.44, 0.1, h, G, d - G)), bx(G, w - G, 0.1, h, G, 0.14), bx(G, w - G, 0.1, h, 0.86, 1 - G)],
+  handletile: (w, d, h) => [bx(G, w - G, 0, h, G, d - G), bx(0.1, 0.3, h, h + 0.6, 0.4, 0.62), bx(1.7, 1.9, h, h + 0.6, 0.4, 0.62), bx(0.1, 1.9, h + 0.5, h + 0.7, 0.4, 0.62)],
+  round: (w, d, h) => [cy(w / 2, 0, d / 2, w / 2 - 0.1, 0.15, w / 2 - 0.1, 32), cy(w / 2, 0.15, d / 2, w / 2 - G, h - 0.15, w / 2 - G, 32), ...nubs(w, d, h)],
+  roundhole: (w, d, h) => [...SHAPES.round(w, d, h), at(ro(new T.TorusGeometry(0.27, 0.07, 8, 20), 0), 1, h / 2, 0.02)],
+  cone: (w, d, h) => [cy(0.5, 0, 0.5, 0.48, 0.25), cy(0.5, 0.25, 0.5, 0.48, h - 0.25, 0.3), nub(0.5, h, 0.5)],
+  window: (w, d, h) => [bx(G, 0.16, 0, h, 0.1, 0.9), bx(w - 0.16, w - G, 0, h, 0.1, 0.9), bx(G, w - G, 0, 0.16, 0.05, 0.95), bx(G, w - G, h - 0.16, h, 0.05, 0.95), bx(0.95, 1.05, 0, h, 0.45, 0.55), bx(G, w - G, h / 2 - 0.05, h / 2 + 0.05, 0.45, 0.55), ...nubs(w, d, h)],
+  axle: (w, d, h) => [...SHAPES.box(w, d, h), ...[[-0.72, -0.08], [d + 0.08, d + 0.72]].flatMap(([a, b]) => [at(ro(cy(0, -0.32, 0, 0.82, 0.64, 0.82, 28), Math.PI / 2), 1, 0.25, (a + b) / 2), at(ro(cy(0, -0.35, 0, 0.42, 0.7, 0.42, 20), Math.PI / 2), 1, 0.25, (a + b) / 2)]), at(ro(cy(0, -1.3, 0, 0.12, 2.6), Math.PI / 2), 1, 0.25, 1)],
+  rim: () => [at(ro(new T.TorusGeometry(0.4, 0.1, 10, 28), Math.PI / 2), 0.5, 0.2, 0.5), cy(0.5, 0.12, 0.5, 0.12, 0.2), bx(0.12, 0.88, 0.14, 0.26, 0.43, 0.57), bx(0.43, 0.57, 0.14, 0.26, 0.12, 0.88)],
+  log: (w, d, h) => [0, 1, 2, 3].flatMap((i) => [cy(i + 0.5, 0, 0.5, 0.5, h, 0.5, 24), nub(i + 0.5, h, 0.5)]),
+  pinbrick: (w, d, h) => [...SHAPES.box(w, d, h), at(ro(cy(0, 0, 0, 0.28, 0.95), -Math.PI / 2), 1, h / 2, 0), at(ro(cy(0, 0, 0, 0.33, 0.12), -Math.PI / 2), 1, h / 2, -0.85)],
+  arch: (w, d, h) => [profile([[3, h], [0, h], [0, h - 0.5], ...arc(0, h - 0.5, 2, 0).map(([z], i) => [2 * Math.sin((i / 10) * Math.PI / 2), (h - 0.5) * Math.cos((i / 10) * Math.PI / 2)]), [3, 0]], G, 1 - G)].map((g) => at(ro(g, 0, Math.PI / 2), 0, 0, 1)).concat(nubs(w, d, h)),
+  pin: () => [at(ro(cy(0, 0, 0, 0.27, 2), 0, 0, -Math.PI / 2), 0, 0.3, 0.5), at(ro(cy(0, 0, 0, 0.36, 0.14), 0, 0, -Math.PI / 2), 0.93, 0.3, 0.5)],
+  bush: () => [cy(0.5, 0, 0.5, 0.45, 0.2), cy(0.5, 0.2, 0.5, 0.33, 0.45), cy(0.5, 0.65, 0.5, 0.45, 0.2), cy(0.5, 0.66, 0.5, 0.14, 0.22)],
+  hair: () => [at(new T.IcosahedronGeometry(0.55, 1).scale(1, 0.8, 1), 0.5, 0.45, 0.5), ...[0, 1, 2, 3, 4].map((i) => tube(0.1, [0.15 + i * 0.17, 0.75, 0.9], [0.15 + i * 0.17, 1, 0.5], [0.15 + i * 0.17, 0.5, -0.05]))],
+  arm: () => [tube(0.11, [0.1, 0.2, 0.9], [0.4, 0.2, 0.5], [0.9, 0.2, 0.3]), at(ro(new T.TorusGeometry(0.17, 0.08, 8, 16, 4.6), Math.PI / 2), 1.1, 0.2, 0.25)],
+  horn: () => [hull([0.2, 0, 0.3], [0.2, 0, 0.7], [0.8, 0, 0.3], [0.8, 0, 0.7], [0.55, 0.9, 0.4], [0.55, 0.9, 0.6], [0.95, 0.9, 0.5]), hull([0.55, 0.85, 0.4], [0.55, 0.85, 0.6], [0.95, 0.85, 0.5], [1.3, 1.7, 0.5]), cy(0.4, -0.35, 0.5, 0.13, 0.4)],
+  blaster: () => [at(ro(cy(0, 0, 0, 0.3, 1.2), 0, 0, -Math.PI / 2), 0, 0.7, 0.5), at(ro(cy(0, 0, 0, 0.13, 1.8), 0, 0, -Math.PI / 2), 1.2, 0.7, 0.5), at(ro(cy(0, 0, 0, 0.2, 0.3), 0, 0, -Math.PI / 2), 2.6, 0.7, 0.5), tube(0.1, [0.5, 0.6, 0.5], [0.6, 0, 0.5], [1.3, 0, 0.5], [1.7, 0.6, 0.5])],
+  flower: () => [cy(0.5, 0, 0.5, 0.45, 0.25), cy(0.5, 0.25, 0.5, 0.3, 0.2), ...[-0.9, 0, 0.9].map((a) => at(ro(at(new T.SphereGeometry(0.4, 14, 8).scale(1, 0.16, 0.55), 0.7, 0, 0), 0, a), 0.5, 0.1, 0.5))],
+  twig: () => [tube(0.11, [0.5, 0, 0.5], [0.5, 0.5, 0.5], [0.5, 0.8, 0.5]), tube(0.1, [0.5, 0.75, 0.5], [0.3, 1, 0.5], [0.1, 1.3, 0.5]), tube(0.1, [0.5, 0.75, 0.5], [0.7, 1, 0.5], [0.95, 1.15, 0.5])]
+};
+const geos = {}, lines = {};
+function geo(id) {
+  if (geos[id]) return geos[id];
+  const P = PART[id], all = SHAPES[P.shape](P.w, P.d, P.h * U).map((g) => { const n = g.index ? g.toNonIndexed() : g; for (const k of Object.keys(n.attributes)) if (!['position', 'normal'].includes(k)) n.deleteAttribute(k); return n; });
+  return (geos[id] = at(mergeGeometries(all), -P.w / 2, 0, -P.d / 2));
+}
+const edge = (id) => (lines[id] ??= new T.EdgesGeometry(geo(id), 35));
+const mats = {};
+const mat = (c) => (mats[c] ??= new T.MeshStandardMaterial({ color: COLORS[c][1], roughness: c === 'gold' || c === 'silber' ? 0.35 : 0.42, metalness: c === 'gold' || c === 'silber' ? 0.4 : 0, side: T.DoubleSide, ...(isClear(c) && { transparent: true, opacity: 0.6 }) }));
+const ink = new T.LineBasicMaterial({ color: '#101820', transparent: true, opacity: 0.35 });
+const pale = new T.LineBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.4 });
+const hot = new T.MeshBasicMaterial({ color: '#e0151c', side: T.BackSide });
+const dark = (c) => ['schwarz', 'dunkelblau', 'dunkelbraun', 'dunkelgruen', 'dunkelrot'].includes(c);
+
+function mesh(a) {
+  const m = new T.Mesh(geo(a.p), mat(a.c)), [w, d] = size(a.p, a.r);
+  m.position.set(a.x + w / 2, a.y * U, a.z + d / 2);
+  m.rotation.y = -a.r * Math.PI / 2;
+  m.castShadow = !isClear(a.c); m.receiveShadow = true;
+  m.add(new T.LineSegments(edge(a.p), dark(a.c) ? pale : ink));
+  return m;
+}
+function lights(scene) {
+  scene.add(new T.HemisphereLight('#ffffff', '#b9cbd6', 2.1));
+  const sun = new T.DirectionalLight('#ffffff', 2.3);
+  sun.position.set(-9, 20, -12);
+  scene.add(sun);
+  return sun;
+}
+let webgl;
+export function canShow() { if (webgl === undefined) { try { webgl = !!document.createElement('canvas').getContext('webgl2'); } catch { webgl = false; } } return webgl; }
+
+/** Modell zum Drehen. steps: Liste von Teilnummern je Schritt. */
+export function show(el, pieces, { spin = false, still = false, lift = 0 } = {}) {
+  if (!canShow()) { el.innerHTML = '<p class="no3d">Dieses Gerät kann leider kein 3D anzeigen.</p>'; return { step() {}, mark() {}, dispose() {}, set() {} }; }
+  const r = new T.WebGLRenderer({ antialias: true, alpha: true });
+  r.setPixelRatio(Math.min(devicePixelRatio, 2));
+  r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap;
+  el.append(r.domElement);
+  const scene = new T.Scene(), cam = new T.PerspectiveCamera(30, 1, 0.5, 400), ctl = new OrbitControls(cam, r.domElement);
+  const sun = lights(scene), body = new T.Group(); scene.add(body);
+  sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.03;
+  const floor = new T.Mesh(new T.CircleGeometry(200, 40).rotateX(-Math.PI / 2), new T.ShadowMaterial({ opacity: 0.2 }));
+  floor.receiveShadow = true; scene.add(floor);
+  ctl.enablePan = false; ctl.enableDamping = true; ctl.maxPolarAngle = 1.62; ctl.autoRotateSpeed = 1.1;
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  ctl.autoRotate = spin && !calm; ctl.addEventListener('start', () => (ctl.autoRotate = false));
+  let all = [], fresh = [], t0 = 0, radius = 5;
+  function frame() {
+    const w = el.clientWidth, h = el.clientHeight; if (!w || !h) return;
+    r.setSize(w, h); cam.aspect = w / h;
+    const f = Math.tan((cam.fov * Math.PI) / 360) * Math.min(1, cam.aspect), dist = (radius / f) * (still ? 1.08 : 1.28);
+    const dir = cam.position.clone().sub(ctl.target); if (dir.length() < 0.1) dir.set(-0.62, 0.55, -1);
+    cam.position.copy(ctl.target).add(dir.setLength(dist)); ctl.minDistance = dist * 0.3; ctl.maxDistance = dist * 1.7;
+    if (lift) cam.setViewOffset(w, h, 0, h * lift, w, h);
+    cam.updateProjectionMatrix();
+  }
+  function set(p) {
+    body.clear(); pieces = p; all = p.map(mesh); body.add(...all);
+    const box = new T.Box3().setFromObject(body), s = box.getBoundingSphere(new T.Sphere());
+    radius = s.radius; const old = ctl.target.clone(); ctl.target.copy(s.center); if (cam.position.lengthSq()) cam.position.add(s.center.clone().sub(old));
+    floor.position.y = box.min.y;
+    const q = sun.shadow.camera; q.left = q.bottom = -radius * 1.5; q.right = q.top = radius * 1.5; q.far = 120; q.updateProjectionMatrix();
+    sun.position.copy(s.center).add(new T.Vector3(-0.35, 1, -0.6).setLength(50)); sun.target.position.copy(s.center); scene.add(sun.target);
+    frame();
+  }
+  set(pieces);
+  const ease = (x) => 1 - (1 - x) ** 3;
+  function tick(now) {
+    ctl.update();
+    fresh.forEach((m, i) => { const k = calm ? 1 : Math.min(1, Math.max(0, (now - t0 - i * 90) / 420)); m.position.y = m.userData.y + (1 - ease(k)) * 3.2; m.visible = k > 0; });
+    r.render(scene, cam);
+  }
+  const ro = new ResizeObserver(frame); ro.observe(el);
+  if (!still) r.setAnimationLoop(tick);
+  return {
+    set,
+    /** Zeigt alles bis zu diesem Schritt, neue Teile mit rotem Rand. */
+    step(steps, n, drop = true) {
+      all.forEach((m) => { m.visible = false; m.children.length = 1; if (m.userData.y !== undefined) m.position.y = m.userData.y; });
+      steps.slice(0, n).flat().forEach((i) => (all[i].visible = true));
+      fresh = steps[n].map((i) => all[i]);
+      for (const m of fresh) { m.visible = true; m.userData.y = m.position.y; const P = PART[pieces[all.indexOf(m)].p], l = new T.Mesh(m.geometry, hot), H = P.h * U; l.scale.set(1 + 0.14 / P.w, 1 + 0.14 / H, 1 + 0.14 / P.d); l.position.y = -0.07; m.add(l); }
+      t0 = drop ? performance.now() : -1e6;
+    },
+    /** Lässt einzelne Teile hüpfen. */
+    mark(list) { for (const m of fresh) if (m.userData.y !== undefined) { m.position.y = m.userData.y; m.visible = true; } fresh = list.map((i) => all[i]); fresh.forEach((m) => (m.userData.y ??= m.position.y)); t0 = performance.now(); },
+    picture() { ctl.update(); r.render(scene, cam); return r.domElement.toDataURL('image/png'); },
+    dispose() { r.setAnimationLoop(null); ro.disconnect(); ctl.dispose(); r.dispose(); r.forceContextLoss(); r.domElement.remove(); }
+  };
+}
+
+/** Kleines Bild eines Teils. Einmal gezeichnet, dann gemerkt. */
+const pics = {}; let studio;
+export function pic(id, color) {
+  const c = COLORS[color] ? color : 'hellgrau', key = id + c;
+  if (pics[key]) return pics[key];
+  if (!canShow()) return 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect x="1" y="3" width="8" height="5" fill="${COLORS[c][1]}"/></svg>`);
+  if (!studio) {
+    const r = new T.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); r.setSize(180, 150);
+    studio = { r, scene: new T.Scene(), cam: new T.OrthographicCamera() }; lights(studio.scene);
+  }
+  const { r, scene, cam } = studio, m = mesh({ p: id, c, x: 0, y: 0, z: 0, r: 0 });
+  scene.add(m);
+  const b = new T.Box3().setFromObject(m), s = b.getBoundingSphere(new T.Sphere()), dir = new T.Vector3(-0.75, 0.85, -1).normalize();
+  cam.position.copy(s.center).addScaledVector(dir, 40); cam.lookAt(s.center); cam.updateMatrixWorld();
+  let X = 0, Y = 0; // passend zuschneiden
+  for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) { const v = new T.Vector3(x, y, z).applyMatrix4(cam.matrixWorldInverse); X = Math.max(X, Math.abs(v.x)); Y = Math.max(Y, Math.abs(v.y)); }
+  const k = Math.max(X / 1.2, Y, 0.75) * 1.06;
+  Object.assign(cam, { left: -k * 1.2, right: k * 1.2, top: k, bottom: -k, near: 0.1, far: 100 }); cam.updateProjectionMatrix();
+  r.render(scene, cam); scene.remove(m);
+  return (pics[key] = r.domElement.toDataURL('image/png'));
+}

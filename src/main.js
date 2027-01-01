@@ -1,0 +1,255 @@
+import '@fontsource/rubik/400.css';
+import '@fontsource/rubik/500.css';
+import '@fontsource/rubik/700.css';
+import '@fontsource/rubik/900.css';
+import './style.css';
+import { PARTS, PART, GROUPS, COLORS, ANY, colorName, total, totalAll, change, readList, writeList } from './catalog.js';
+import { attempt, generate, steps as makeSteps, replace, missing, stockColor } from './engine.js';
+import { store, save, take } from './store.js';
+import { show, pic } from './view.js';
+import * as sound from './sound.js';
+
+const app = document.getElementById('app'), sheet = document.getElementById('sheet');
+const $ = (q, el = app) => el.querySelector(q), all = (q, el = app) => [...el.querySelectorAll(q)];
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
+const many = (n, one, more) => `${n} ${n === 1 ? one : more}`;
+const BACK = '<button class="back" aria-label="Zurück"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4 7 12l8 8"/></svg></button>';
+const TYPES = { haus: 'Haus', turm: 'Turm', auto: 'Auto', totem: 'Totem' };
+const SIZES = ['klein', 'mittel', 'groß'];
+
+let leave = () => {}, goBack = home, views = [];
+function page(html, back) {
+  leave(); leave = () => {}; for (const v of views) v.dispose(); views = [];
+  if (sheet.open) sheet.close();
+  app.innerHTML = `<div class="view">${html}</div>`;
+  goBack = back ?? home;
+  const b = $('.back'); if (b) b.onclick = () => { sound.click(); goBack(); };
+}
+const stage = (el, pieces, o) => { const v = show(el, pieces, o); views.push(v); return v; };
+window.steinwerkBack = () => { if (sheet.open) { sheet.close(); return true; } if ($('.home')) return false; goBack(); return true; };
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && !sheet.open) window.steinwerkBack(); });
+addEventListener('pointerdown', sound.wake, { capture: true });
+let toastT;
+function toast(t) { const e = document.getElementById('toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove('on'), 3200); }
+function dialog(html) { sheet.innerHTML = html; if (!sheet.open) sheet.showModal(); const c = $('.close', sheet); if (c) c.onclick = () => sheet.close(); }
+
+/** Beispielmodell mit unbegrenzten Steinen, für Startbild und Auswahl. */
+const samples = {};
+function sample(kind, n) { return (samples[kind + n] ??= (() => { for (let s = 3; s < 200; s++) { const m = attempt({ kind, size: n, stock: kind === 'haus' ? { 3040: { [ANY]: 90 }, 3039: { [ANY]: 90 }, 3062: { [ANY]: 4 }, 60592: { weiss: 9 } } : kind === 'totem' ? { 3941: { [ANY]: 4 }, 3040: { [ANY]: 30 }, 4589: { [ANY]: 4 }, 87580: { [ANY]: 1 } } : { 3039: { [ANY]: 9 }, 4589: { [ANY]: 4 }, 6141: { gelb: 2, rot: 2 } }, free: true, seed: s * 31 }); if (m) return m.pieces; } })()); }
+function still(pieces, w = 360, h = 360) {
+  const el = document.createElement('div'); el.style.cssText = `position:fixed;left:-2000px;width:${w}px;height:${h}px`; document.body.append(el);
+  try { const v = show(el, pieces, { still: true }), u = v.picture?.() ?? ''; v.dispose(); return u; } catch { return ''; } finally { el.remove(); }
+}
+
+/* ---------- Start ---------- */
+function home() {
+  const n = totalAll(store.stock);
+  page(`<div class="home" style="height:100%"><div class="stage" aria-hidden="true"></div><div class="front"><div><h1>Steinwerk</h1><p class="sub">${n ? 'Ich entwerfe Modelle aus den Steinen, die du wirklich hast.' : 'Trag deine Steine ein, dann entwerfe ich dir Modelle dazu.'}</p></div>
+  <div><div class="menu"><button class="brick red" id="new">Neues Modell<small>entwerfen lassen</small></button><button class="brick yellow" id="parts">Meine Steine<small>${n ? many(n, 'Teil', 'Teile') + ' eingetragen' : 'hier geht es los'}</small></button><button class="brick" id="saved">Gemerkte Modelle<small>${store.saved.length || 'noch keine'}</small></button></div>
+  <button class="link" id="info">Einstellungen und Infos</button></div></div></div>`);
+  stage($('.stage'), sample('haus', 1), { spin: true });
+  for (const [id, f] of [['new', design], ['parts', parts], ['saved', savedList], ['info', info]]) $('#' + id).onclick = () => { sound.click(); f(); };
+  news();
+}
+
+/* ---------- Steine eintragen ---------- */
+let paint = ANY;
+function parts() {
+  page(`<div class="page"><div class="bar">${BACK}<h2>Meine Steine</h2><button class="flat" id="list">Liste einlesen</button></div>
+  <div class="paint"><p>Farbe wählen, dann zählen: <b id="pname"></b></p><div class="dots"><button class="dot any" data-c="${ANY}">Farbe egal</button>${Object.entries(COLORS).map(([c, [n, k]]) => `<button class="dot" data-c="${c}" style="--k:${k}" aria-label="${n}" title="${n}"></button>`).join('')}</div></div>
+  <div class="body"><div id="asks"></div>${GROUPS.map((g) => `<h3>${g}</h3><div class="grid">${PARTS.filter((p) => p.group === g).map((p) => `<div class="part" data-p="${p.id}"></div>`).join('')}</div>`).join('')}</div>
+  <div class="dock"><p id="sum"></p><button class="brick red" id="go">Modell entwerfen</button></div></div>`);
+  const color = () => { for (const b of all('.dot')) b.setAttribute('aria-pressed', b.dataset.c === paint); $('#pname').textContent = colorName(paint); };
+  const sum = () => { const n = totalAll(store.stock); $('#sum').textContent = `${many(n, 'Teil', 'Teile')} eingetragen. Du musst nicht alles zählen, die häufigsten reichen.`; };
+  const one = (el) => {
+    const p = PART[el.dataset.p], s = store.stock[p.id] ?? {}, n = total(store.stock, p.id), here = s[paint] ?? 0;
+    el.classList.toggle('none', !n);
+    el.innerHTML = `<button class="top" aria-label="${p.name}: Farben und Wiegen"><img src="${pic(p.id, paint === ANY ? Object.keys(s).find((c) => c !== ANY) ?? 'hellgrau' : paint)}" alt=""><span><b>${p.name}</b><span class="sum">${n}</span></span></button>
+    <div class="plus"><button data-d="-1" aria-label="Eins weniger" ${here ? '' : 'disabled'}>−1</button><button data-d="1">+1</button><button data-d="5">+5</button><button data-d="20">+20</button></div>`;
+  };
+  // Bilder erst zeichnen, wenn die Karte in die Nähe kommt.
+  const seen = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { seen.unobserve(e.target); one(e.target); e.target.dataset.on = 1; } }, { root: $('.body'), rootMargin: '300px' });
+  for (const el of all('.part')) { el.style.minHeight = '150px'; seen.observe(el); }
+  leave = () => seen.disconnect();
+  const redraw = (id) => { for (const el of all('.part[data-on]')) if (!id || el.dataset.p === id) one(el); sum(); };
+  $('.body').onclick = (e) => {
+    const b = e.target.closest('button'), el = e.target.closest('.part');
+    if (!b || !el) return;
+    if (!b.dataset.d) { sound.click(); return detail(el.dataset.p, redraw); }
+    change(store.stock, el.dataset.p, paint, +b.dataset.d); keep(); +b.dataset.d > 0 ? sound.snap() : sound.click();
+    const d = b.dataset.d; redraw(el.dataset.p); $(`[data-d="${d}"]`, el).focus({ preventScroll: true });
+  };
+  for (const b of all('.dot')) b.onclick = () => { sound.click(); paint = b.dataset.c; color(); redraw(); };
+  $('#go').onclick = () => { sound.click(); design(); };
+  $('#list').onclick = () => { sound.click(); lists(); };
+  color(); sum(); asks(redraw);
+}
+function keep() { if (!save()) toast('Der Speicher ist voll, die Änderung ist nicht gesichert.'); }
+/** Fragen zu Teilen, die auf einem Foto nicht eindeutig waren. */
+function asks(redraw) {
+  const box = $('#asks'), o = store.open[0];
+  if (!o) { box.innerHTML = ''; return; }
+  box.innerHTML = `<div class="ask"><h3>Welches Teil ist es?</h3><p>Auf dem Foto war ${o.n === 1 ? 'ein Teil' : o.n + ' Teile'} in ${colorName(o.color)} nicht eindeutig. ${store.open.length > 1 ? `Danach noch ${store.open.length - 1}.` : ''}</p><div class="alts">${o.ids.map((i) => `<button data-i="${i}"><img src="${pic(i, o.color)}" alt="">${PART[i].name}</button>`).join('')}<button data-i="">Keins davon</button></div></div>`;
+  for (const b of all('.alts button', box)) b.onclick = () => { if (b.dataset.i) { change(store.stock, b.dataset.i, o.color, o.n); sound.snap(); } store.open.shift(); keep(); redraw(b.dataset.i); asks(redraw); };
+}
+/** Ein Teil genau: Farben einzeln und mit der Waage. */
+function detail(id, done) {
+  const p = PART[id];
+  const draw = () => {
+    const s = store.stock[id] ?? {}, known = store.weight[id] ?? p.g;
+    dialog(`<img class="big" src="${pic(id, Object.keys(s).find((c) => c !== ANY) ?? 'hellgrau')}" alt=""><h3>${p.name}</h3>${p.nr ? `<p>Innen im Teil steht oft die Nummer ${p.nr}.</p>` : ''}
+    <ul class="cnt">${Object.entries(s).map(([c, n]) => `<li><i style="--k:${COLORS[c]?.[1] ?? '#fff'}"></i><span>${colorName(c)}</span><input type="number" min="0" max="9999" inputmode="numeric" value="${n}" data-c="${c}" aria-label="Anzahl ${colorName(c)}"></li>`).join('') || '<li>Davon ist noch nichts eingetragen.</li>'}</ul>
+    <h3>Mit der Waage zählen</h3><p>${known ? `Ein Stück wiegt etwa ${String(known).replace('.', ',')} g. Genauer wird es, wenn du einmal 20 Stück wiegst.` : 'Wiege zuerst 20 Stück, damit ich das Gewicht kenne.'}</p>
+    <div class="scale"><label for="w20">20 Stück wiegen (g)</label><input id="w20" type="number" min="0" step="any" inputmode="decimal"><label for="wall">Alle zusammen wiegen (g)</label><input id="wall" type="number" min="0" step="any" inputmode="decimal"></div><p id="res" role="status" style="margin-top:8px"></p>
+    <div class="row"><button class="flat" id="wok" disabled>Übernehmen</button><button class="flat close">Fertig</button></div>`);
+    for (const i of all('.cnt input', sheet)) i.onchange = () => { change(store.stock, id, i.dataset.c, (parseInt(i.value, 10) || 0) - (store.stock[id]?.[i.dataset.c] ?? 0)); keep(); done(id); };
+    let n = 0, each = known;
+    const calc = () => { const a = parseFloat($('#w20', sheet).value), b = parseFloat($('#wall', sheet).value); each = a > 0 ? a / 20 : known; n = each && b > 0 ? Math.min(9999, Math.round(b / each)) : 0; $('#res', sheet).textContent = n ? `Das sind ungefähr ${n} Stück (${colorName(paint)}).` : ''; $('#wok', sheet).disabled = !n; };
+    $('#w20', sheet).oninput = $('#wall', sheet).oninput = calc;
+    $('#wok', sheet).onclick = () => { if (parseFloat($('#w20', sheet).value) > 0) store.weight[id] = Math.round(each * 1000) / 1000; change(store.stock, id, paint, n - (store.stock[id]?.[paint] ?? 0)); keep(); done(id); sound.snap(); toast(`${p.name}: ${n} Stück eingetragen.`); draw(); };
+  };
+  draw();
+}
+function lists() {
+  dialog(`<h3>Liste einlesen</h3><p>Schick Claude ein Foto deiner Steine, gut beleuchtet und mit den Noppen nach oben. Die Liste aus der Antwort fügst du hier ein. Sie kommt zu deinen Steinen dazu.</p><textarea id="txt" aria-label="Teileliste" placeholder="12 rot 3001&#10;4 egal 3003" spellcheck="false"></textarea><p class="bad" id="err" role="alert"></p>
+  <div class="row"><button class="flat" id="add">Dazuzählen</button><button class="flat" id="copy">Meine Liste kopieren</button><button class="flat close">Schließen</button></div>`);
+  $('#add', sheet).onclick = () => {
+    const { items, bad } = readList($('#txt', sheet).value);
+    if (bad.length || !items.length) { $('#err', sheet).textContent = bad.length ? `Diese Zeilen verstehe ich nicht: ${bad.slice(0, 3).join(' / ')}. Es wurde nichts übernommen.` : 'Hier steht noch keine Liste.'; return; }
+    take(items); keep(); sound.hooray(); parts(); toast(`${many(items.reduce((a, i) => a + i.n, 0), 'Teil', 'Teile')} dazugezählt.`);
+  };
+  $('#copy', sheet).onclick = async () => { const t = writeList(store.stock, store.open); try { await navigator.clipboard.writeText(t); toast('Kopiert. Heb den Text gut auf, er ist deine Sicherung.'); } catch { $('#txt', sheet).value = t; $('#txt', sheet).select(); toast('Markiere den Text und kopiere ihn.'); } };
+}
+
+/* ---------- Entwerfen ---------- */
+let kind = 'haus', big = 0, free = false, ideas = [], picked = false;
+const typePics = {};
+function design() {
+  page(`<div class="page"><div class="bar">${BACK}<h2>Neues Modell</h2></div><div class="body"><h3>Was soll es werden?</h3><div class="pick">${Object.entries(TYPES).map(([k, n]) => `<button data-k="${k}"><img src="${(typePics[k] ??= still(sample(k, 0)))}" alt="">${n}<small></small></button>`).join('')}</div>
+  <h3>Wie groß?</h3><div class="seg" id="size">${SIZES.map((s, i) => `<button data-n="${i}">${s[0].toUpperCase() + s.slice(1)}</button>`).join('')}</div>
+  <h3>Mit welchen Steinen?</h3><div class="seg" id="free"><button data-f="">Nur mit meinen</button><button data-f="1">Fehlende aufschreiben</button></div></div>
+  <div class="dock"><p id="say"></p><button class="brick red" id="go">Entwerfen</button></div></div>`);
+  const fits = {};
+  const draw = () => {
+    for (const b of all('.pick button')) { const k = b.dataset.k; b.setAttribute('aria-pressed', k === kind); const f = fits[k]; $('small', b).textContent = !f ? 'wird geprüft' : f.length ? `geht mit deinen Steinen: ${f.map((i) => SIZES[i]).join(', ')}` : 'dafür fehlen noch Steine'; }
+    for (const b of all('#size button')) b.setAttribute('aria-pressed', +b.dataset.n === big);
+    for (const b of all('#free button')) b.setAttribute('aria-pressed', !!b.dataset.f === free);
+    $('#say').textContent = free ? 'Zu jedem Entwurf gibt es eine Liste, was noch fehlt.' : fits[kind] && !fits[kind].includes(big) ? `${TYPES[kind]} in ${SIZES[big]}: Dafür reichen deine Steine wahrscheinlich nicht.` : 'Ich nehme nur Steine, die du eingetragen hast.';
+  };
+  for (const b of all('.pick button')) b.onclick = () => { sound.click(); kind = b.dataset.k; picked = true; draw(); };
+  for (const b of all('#size button')) b.onclick = () => { sound.click(); big = +b.dataset.n; picked = true; draw(); };
+  for (const b of all('#free button')) b.onclick = () => { sound.click(); free = !!b.dataset.f; draw(); };
+  $('#go').onclick = () => { sound.click(); invent(); };
+  let gone = false; leave = () => (gone = true);
+  draw();
+  (async () => {
+    for (const k in TYPES) { const f = []; for (const n of [0, 1, 2]) { if ((await generate({ kind: k, size: n, stock: store.stock }, { ms: 220, want: 1, stop: () => gone })).length) f.push(n); if (gone) return; } fits[k] = f; draw(); }
+    if (!picked && !fits[kind].length) { const k = Object.keys(fits).find((x) => fits[x].length); if (k) { kind = k; big = fits[k][0]; draw(); } }
+  })();
+}
+async function invent() {
+  const w = document.createElement('div'); w.className = 'wait';
+  w.innerHTML = `<div class="stack" aria-hidden="true">${['#d3141b', '#ffcf26', '#1750b0', '#1f8a43'].map((c, i) => `<i style="--k:${c};animation-delay:${(3 - i) * 0.18}s"></i>`).join('')}</div><h2 role="status">Steine werden sortiert</h2><button class="flat">Abbrechen</button>`;
+  $('.view').append(w);
+  let off = false; const before = leave; leave = () => { off = true; before(); };
+  $('button', w).onclick = () => { off = true; w.remove(); };
+  const [r] = await Promise.all([generate({ kind, size: big, stock: store.stock, free }, { ms: 3000, stop: () => off }), new Promise((f) => setTimeout(f, 700))]);
+  if (off) return;
+  if (!r.length) { w.remove(); return toast(free ? 'Das hat diesmal nicht geklappt. Versuch es noch einmal.' : 'Dafür reichen deine Steine nicht. Nimm eine andere Größe oder „Fehlende aufschreiben“.'); }
+  ideas = r.map((m) => ({ ...m, title: TYPES[m.kind] })); sound.hooray(); model(0);
+}
+
+/* ---------- Modell ---------- */
+function lots(pieces, idx = pieces.map((_, i) => i)) {
+  const m = new Map();
+  for (const i of idx) { const a = pieces[i], k = `${a.p}|${a.c}|${a.any ? 1 : ''}`; if (!m.has(k)) m.set(k, { p: a.p, c: a.c, any: a.any, list: [] }); m.get(k).list.push(i); }
+  return [...m.values()].sort((a, b) => b.list.length - a.list.length);
+}
+const label = (l) => (l.any ? 'Farbe egal' : colorName(l.c));
+function model(i, saved = null) {
+  const m = saved ?? ideas[i], lack = missing(m.pieces, store.stock), short = lack.reduce((a, l) => a + l.n, 0);
+  page(`<div class="stage"></div><div class="hud"><div class="head">${BACK}<div><h2>${esc(m.title)}</h2><p>${m.pieces.length} Teile. ${short ? `Dir ${short === 1 ? 'fehlt' : 'fehlen'} noch ${short}.` : 'Du hast alles da.'}</p></div>
+  ${!saved && ideas.length > 1 ? `<div class="seg" style="flex:none;pointer-events:auto">${ideas.map((_, j) => `<button data-j="${j}" aria-pressed="${i === j}" aria-label="Entwurf ${j + 1}">${j + 1}</button>`).join('')}</div>` : ''}</div>
+  <div class="foot row"><button class="brick red" id="build">Nachbauen</button><button class="flat" id="bom">Teileliste</button>${saved ? '<button class="flat" id="del">Löschen</button>' : '<button class="flat" id="keep">Merken</button><button class="flat" id="more">Neu entwerfen</button>'}</div></div>`, saved ? savedList : design);
+  stage($('.stage'), m.pieces, { spin: true, lift: 0.04 });
+  for (const b of all('.seg button')) b.onclick = () => { sound.click(); model(+b.dataset.j); };
+  $('#build').onclick = () => { sound.click(); build(m, () => model(i, saved)); };
+  $('#bom').onclick = () => {
+    sound.click(); const o = $('.bom'); if (o) return o.remove();
+    const d = document.createElement('div'); d.className = 'bom';
+    const need = new Map(lack.map((l) => [l.p + l.c, l.n]));
+    d.innerHTML = `<h3>${short ? 'Teile, fehlende markiert' : 'Das brauchst du'}</h3><ul>${lots(m.pieces).map((l) => { const f = need.get(l.p + stockColor(l)); return `<li><img src="${pic(l.p, l.c)}" alt=""><span>${PART[l.p].name}, ${label(l)}${f ? `<small>${f} ${f === 1 ? 'fehlt' : 'fehlen'}</small>` : ''}</span><b>${l.list.length}×</b></li>`; }).join('')}</ul>`;
+    $('.view').append(d);
+  };
+  if (saved) { let sure = false; $('#del').onclick = (e) => { if (!sure) { sure = true; e.target.textContent = 'Wirklich löschen?'; return; } store.saved = store.saved.filter((s) => s !== saved); keep(); savedList(); }; } else {
+    const k = $('#keep'), done = () => { k.textContent = 'Gemerkt'; k.disabled = true; };
+    if (store.saved.some((s) => s.seed === m.seed && s.pieces === m.pieces)) done();
+    k.onclick = () => { const nr = store.saved.filter((s) => s.kind === m.kind).length + 1; store.saved.unshift({ ...m, id: Date.now(), title: `${TYPES[m.kind]} ${nr}`, shot: still(m.pieces, 320, 240) }); if (save()) { sound.snap(); done(); toast(`Gemerkt als ${TYPES[m.kind]} ${nr}.`); } else { store.saved.shift(); toast('Der Speicher ist voll. Lösch erst ein altes Modell.'); } };
+    $('#more').onclick = () => { sound.click(); invent(); };
+  }
+}
+
+/* ---------- Anleitung ---------- */
+function build(m, back) {
+  let st = makeSteps(m.pieces), at = 0;
+  page(`<div class="stage"></div><div class="hud"><div style="display:flex;gap:14px;align-items:flex-start;pointer-events:none">${BACK}<div class="need" aria-label="Teile für diesen Schritt"></div></div>
+  <div class="foot"><div class="no" role="status"></div><span class="sp"></span><button class="flat" id="lost" hidden>Hab ich nicht</button><button class="brick turn" id="prev">Zurück</button><button class="brick red turn" id="next">Weiter</button></div></div>`, back);
+  const v = stage($('.stage'), m.pieces, {});
+  let sel = null;
+  const draw = (drop = true) => {
+    sel = null; $('#lost').hidden = true; v.step(st, at, drop);
+    const ls = lots(m.pieces, st[at]);
+    $('.need').innerHTML = ls.map((l, i) => `<button data-i="${i}" aria-pressed="false"><img src="${pic(l.p, l.c)}" alt=""><b>${l.list.length}×</b><span>${PART[l.p].name}<br>${label(l)}</span></button>`).join('');
+    $('.no').innerHTML = `${at + 1}<small>von ${st.length} Schritten</small>`;
+    for (const b of all('.need button')) b.onclick = () => { sound.click(); for (const o of all('.need button')) o.setAttribute('aria-pressed', o === b); sel = ls[+b.dataset.i]; $('#lost').hidden = false; v.mark(sel.list); };
+    $('#prev').disabled = !at; $('#next').textContent = at === st.length - 1 ? 'Fertig!' : 'Weiter';
+  };
+  $('#prev').onclick = () => { sound.click(); at--; draw(false); };
+  $('#next').onclick = () => { if (at < st.length - 1) { sound.snap(); at++; return draw(); } sound.hooray(); back(); toast('Geschafft! Dein Modell ist fertig.'); };
+  $('#lost').onclick = () => {
+    const i = sel.list.at(-1), a = m.pieces[i], c = stockColor(a), name = `${PART[a.p].name}, ${label(a)}`;
+    // Vorhanden ist, was schon verbaut wurde, plus der Rest dieses Schritts.
+    const same = (b) => b.p === a.p && stockColor(b) === c, have = st.slice(0, at + 1).flat().filter((j) => same(m.pieces[j])).length - 1;
+    const now = store.stock[a.p]?.[c] ?? 0, left = Math.min(now, have);
+    const trial = structuredClone(store.stock); change(trial, a.p, c, left - now);
+    const r = replace(m.pieces, i, trial);
+    store.stock = trial; keep();
+    if (!r) { dialog(`<h3>Kein Ersatz gefunden</h3><p>${name}: Mit deinen übrigen Steinen kann ich diese Stelle nicht füllen. Der Bestand ist berichtigt. Du kannst ein ähnliches Teil nehmen oder ein neues Modell entwerfen lassen.</p><div class="row"><button class="flat close">Weiterbauen</button></div>`); return; }
+    const before = new Set(st.slice(0, at).flat().map((j) => m.pieces[j]));
+    m.pieces = r.pieces; v.set(m.pieces);
+    // Gebautes bleibt Schritt für Schritt, der Rest wird neu aufgeteilt.
+    const idx = new Map(m.pieces.map((b, j) => [b, j])), old = st.slice(0, at).map((s) => s);
+    const oldPieces = [...before]; let n = 0;
+    const kept = old.map((s) => s.map(() => idx.get(oldPieces[n++])));
+    const rest = m.pieces.filter((b) => !before.has(b));
+    st = [...kept, ...makeSteps(rest).map((s) => s.map((j) => idx.get(rest[j])))];
+    if (m.id) keep();
+    draw(); sound.snap(); toast(`Ersetzt durch: ${lots(r.added).map((l) => `${l.list.length}× ${PART[l.p].name}, ${label(l)}`).join(' und ')}.`);
+  };
+  draw();
+}
+
+/* ---------- Gemerkt, Infos ---------- */
+function savedList() {
+  page(`<div class="page"><div class="bar">${BACK}<h2>Gemerkte Modelle</h2></div><div class="body">${store.saved.length ? `<div class="saved">${store.saved.map((s, i) => { const f = missing(s.pieces, store.stock).reduce((a, l) => a + l.n, 0); return `<button data-i="${i}">${s.shot ? `<img src="${esc(s.shot)}" alt="">` : ''}<b>${esc(s.title)}</b>${s.pieces.length} Teile, ${f ? `${f} ${f === 1 ? 'fehlt' : 'fehlen'}` : 'alles da'}</button>`; }).join('')}</div>` : '<div class="empty"><h3>Hier ist noch nichts.</h3><p>Lass dir ein Modell entwerfen und tippe auf „Merken“.</p><button class="brick red" id="first">Modell entwerfen</button></div>'}</div></div>`);
+  for (const b of all('.saved button')) b.onclick = () => { sound.click(); model(0, store.saved[+b.dataset.i]); };
+  const f = $('#first'); if (f) f.onclick = () => { sound.click(); design(); };
+}
+function info() {
+  page(`<div class="page"><div class="bar">${BACK}<h2>Einstellungen und Infos</h2></div><div class="body"><div class="info"><div class="row"><button class="flat" id="snd"></button><button class="flat" id="list">Teileliste sichern oder einlesen</button><button class="flat" id="wipe">Alle Steine löschen</button></div>
+  <h3>Gut zu wissen</h3><p>Die App prüft bei jedem Entwurf, dass nichts schwebt, nichts ineinander steckt und alles zusammenhängt. Wie fest es in echt hält, zeigt erst der Aufbau.</p>
+  <p>„Farbe egal“ heißt: Nimm irgendeine Farbe, die du davon hast. Auf dem Bildschirm siehst du dann nur einen Vorschlag.</p>
+  <p>Deine Steine und Modelle bleiben auf diesem Gerät. Die App sucht höchstens nach einer neuen Version im Internet.</p>
+  <p>Steinwerk ist ein privates Fan-Projekt. LEGO ist eine Marke der LEGO Gruppe, die dieses Projekt weder unterstützt noch autorisiert hat.</p><p>Version ${__BUILD__ || 'Vorschau'}</p></div></div></div>`);
+  const s = () => ($('#snd').textContent = store.sound ? 'Ton ausschalten' : 'Ton einschalten'); s();
+  $('#snd').onclick = () => { store.sound = !store.sound; keep(); s(); sound.wake(); sound.click(); };
+  $('#list').onclick = () => { sound.click(); lists(); };
+  let sure = false; $('#wipe').onclick = (e) => { if (!sure) { sure = true; e.target.textContent = 'Wirklich alle Steine löschen?'; return; } store.stock = {}; store.open = []; keep(); toast('Alle Steine gelöscht. Gemerkte Modelle sind noch da.'); home(); };
+}
+let fresh = null;
+function news() { if (fresh && $('.home')) { const a = document.createElement('a'); a.className = 'link'; a.href = fresh; a.textContent = 'Neue Version herunterladen'; $('#info').before(a); } }
+async function look() {
+  if (!window.Steinwerk || !__BUILD__ || !/^[\w.-]+\/[\w.-]+$/.test(__REPO__)) return;
+  try { const r = await (await fetch(`https://api.github.com/repos/${__REPO__}/releases/latest`)).json(); if (+(/^v(\d+)$/.exec(r.tag_name)?.[1] ?? 0) > __BUILD__) { fresh = `https://github.com/${__REPO__}/releases/latest/download/steinwerk.apk`; news(); } } catch { /* offline */ }
+}
+home(); look();

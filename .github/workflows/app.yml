@@ -1,0 +1,57 @@
+name: App bauen
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: app-${{ github.ref }}
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      BUILD_NUMBER: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.9' }
+      - run: npm ci
+      - name: Generator prüfen
+        run: npm test
+      - run: npm run build
+      - name: Web-App in die Android-App legen
+        run: |
+          mkdir -p android/app/src/main/assets
+          cp -r dist android/app/src/main/assets/www
+      - name: Schlüssel bereitlegen
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          # Das Passwort ist nicht geheim, geheim ist die Schlüsseldatei selbst.
+          KEYSTORE_PASSWORD=steinwerk
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/key.jks"
+            echo "STABLE=1" >> "$GITHUB_ENV"
+          else
+            keytool -genkeypair -keystore "$RUNNER_TEMP/key.jks" -storepass "$KEYSTORE_PASSWORD" -alias steinwerk -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=Steinwerk"
+          fi
+          echo "KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+          echo "KEYSTORE_FILE=$RUNNER_TEMP/key.jks" >> "$GITHUB_ENV"
+      - run: gradle -p android assembleRelease --no-daemon
+      - run: mv android/app/build/outputs/apk/release/app-release.apk steinwerk.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: steinwerk, path: steinwerk.apk }
+      - name: Veröffentlichen
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          NOTE="Auf dem Tablet **steinwerk.apk** antippen und installieren."
+          [ -n "$STABLE" ] || NOTE="$NOTE Achtung: ohne festen Schlüssel gebaut. Ein Update geht dann nur nach Deinstallieren, dabei gehen gespeicherte Steine und Modelle verloren."
+          gh release create "v$BUILD_NUMBER" steinwerk.apk --target "$GITHUB_SHA" --title "Steinwerk $BUILD_NUMBER" --notes "$NOTE"

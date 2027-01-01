@@ -1,0 +1,8 @@
+{
+  "name": "steinwerk",
+  "private": true,
+  "type": "module",
+  "scripts": { "dev": "vite", "build": "vite build", "test": "node test.mjs" },
+  "dependencies": { "@fontsource/rubik": "^5.0.0", "three": "^0.180.0" },
+  "devDependencies": { "vite": "^7.0.0" }
+}

@@ -1,1 +1,34 @@
-# lego-steinwerk
+# Steinwerk
+
+Eine Android-App für Klemmbausteine: eigene Steine eintragen, Modelle daraus entwerfen lassen, in 3D ansehen und Schritt für Schritt nachbauen.
+
+Privates Fan-Projekt. LEGO ist eine Marke der LEGO Gruppe, die dieses Projekt weder unterstützt noch autorisiert hat.
+
+## Auf dem Tablet installieren
+
+1. Rechts unter **Releases** die neueste Version öffnen und `steinwerk.apk` antippen.
+2. Android fragt, ob der Browser Apps installieren darf. Erlauben, dann installieren.
+
+Updates ohne Deinstallieren gehen nur, wenn das Repository das Secret `KEYSTORE_B64` mit einem festen Signierschlüssel hat (Alias und Passwort `steinwerk`).
+
+## Steine eintragen
+
+- Farbe wählen und bei jedem Teil +1, +5 oder +20 antippen.
+- Große Mengen wiegen: Teil antippen, Gewicht eingeben.
+- Liste einlesen: eine Zeile pro Teil, `Anzahl Farbe Nummer`, zum Beispiel `12 rot 3001`. Ist ein Teil unklar, stehen mehrere Nummern da (`1 rot 3045|60481`) und die App fragt nach. Farben und Nummern stehen in `src/catalog.js`.
+
+## Aufbau
+
+- `src/catalog.js` Teile, Farben, Listen
+- `src/engine.js` Baupläne, Generator, Prüfung, Schritte, Ersatzteile
+- `src/view.js` 3D-Formen und Anzeige
+- `src/main.js` Oberfläche
+- `src/start.js` Startbestand von den Testfotos
+
+```
+npm ci
+npm test
+npm run build
+```
+
+Verwendet three.js (MIT) und die Schrift Rubik (SIL Open Font License).

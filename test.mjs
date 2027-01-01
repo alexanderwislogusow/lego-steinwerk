@@ -1,0 +1,31 @@
+import { attempt, check, steps, replace, missing, KINDS, stockColor } from './src/engine.js';
+import { readList, change, PARTS, writeList, ANY } from './src/catalog.js';
+import start from './src/start.js';
+const load = (t) => { const s = {}, l = readList(t); if (l.bad.length) throw Error(l.bad); for (const i of l.items) change(s, i.ids[0], i.color, i.n); return s; };
+const box = (k) => { const s = {}; for (const P of PARTS) if (P.gen) { const n = Math.ceil((P.gen === 'box' ? 40 : 12) * k / Math.sqrt(P.w * P.d)); for (const c of ['rot', 'weiss', 'blau', 'egal']) change(s, P.id, c, n); } return s; };
+const few = { 3001: { egal: 60 }, 3003: { egal: 40 }, 3004: { egal: 60 }, 3010: { egal: 30 }, 3005: { egal: 20 }, 3020: { egal: 30 }, 3022: { egal: 20 } };
+const stocks = { foto: load(start), kiste: box(1), klein: box(0.25), nurSteine: few, leer: {} };
+let bad = 0; const fail = (...a) => { bad++; if (bad < 15) console.log('FEHLER', ...a); };
+for (const [name, stock] of Object.entries(stocks)) for (const kind of KINDS) for (const size of [0, 1, 2]) for (const free of [false, true]) {
+  const t = performance.now(), N = 30; let ok = 0, sum = 0, rep = 0, repOk = 0;
+  for (let seed = 1; seed <= N; seed++) {
+    const m = attempt({ kind, size, stock, free, seed: seed * 101 });
+    if (!m) continue;
+    ok++; sum += m.pieces.length;
+    for (const e of check(m.pieces, free ? null : stock)) fail(name, kind, size, e);
+    if (!free && missing(m.pieces, stock).length) fail('fehlt doch');
+    const st = steps(m.pieces);
+    if (st.flat().sort((a, b) => a - b).some((v, i) => v !== i) || st.flat().length !== m.pieces.length) fail('Schritte unvollständig');
+    const again = st.flat().map((i) => m.pieces[i]); for (const e of check(again)) fail('Schrittfolge', e);
+    if (!free) { const i = (seed * 7) % m.pieces.length, a = m.pieces[i], s2 = structuredClone(stock), c = stockColor(a);
+      const used = m.pieces.filter((b) => b.p === a.p && stockColor(b) === c).length;
+      change(s2, a.p, c, used - 1 - s2[a.p][c]); rep++;
+      const r = replace(m.pieces, i, s2); if (r) { repOk++; for (const e of check(r.pieces, s2)) fail('Ersatz', name, kind, e); } }
+  }
+  console.log(name.padEnd(10), kind.padEnd(6), size, free ? 'frei' : 'nur ', `ok ${ok}/${N}`, 'Teile', ok ? Math.round(sum / ok) : '-', rep ? `Ersatz ${repOk}/${rep}` : '', Math.round((performance.now() - t) / N) + 'ms');
+  if (free && !ok && !(kind === 'totem')) fail('frei geht nicht', name, kind, size);
+}
+const a = load(start); if (JSON.stringify(load(writeList(a))) !== JSON.stringify(a)) fail('Liste rundreise');
+if (!check([{ p: '3001', c: 'rot', x: 0, y: 0, z: 0, r: 0 }, { p: '3001', c: 'rot', x: 9, y: 0, z: 0, r: 0 }]).length) fail('Prüfung zu lasch');
+if (!check([{ p: '3001', c: 'rot', x: 0, y: 0, z: 0, r: 0 }, { p: '3001', c: 'rot', x: 1, y: 2, z: 0, r: 0 }]).length) fail('Prüfung zu lasch');
+console.log('Fehler:', bad); if (bad) process.exit(1);
