@@ -7,6 +7,7 @@ import { PARTS, PART, GROUPS, COLORS, ANY, colorName, total, totalAll, change, r
 import { attempt, generate, isBig, steps as makeSteps, replace, missing, stockColor } from './engine.js';
 import { store, save, take } from './store.js';
 import { cleanNr, findSet, known, apply, fresher } from './sets.js';
+import { searchSets } from './names.js';
 import { show, pic } from './view.js';
 import * as sound from './sound.js';
 
@@ -159,28 +160,45 @@ function countTab(sum) {
   for (const b of all('.dot')) b.onclick = () => { sound.click(); paint = b.dataset.c; color(); redraw(); };
   color(); asks(redraw); draw();
 }
+let hunt = null; // letzte Suche nach Sets, damit sie nach dem Übernehmen noch dasteht
 function setsTab() {
-  $('.body').innerHTML = `<form class="setbox" id="setform"><label for="setnr">Hast du ein Set? Gib die Nummer vom Karton oder der Anleitung ein.</label><div><input id="setnr" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="10698"><button class="flat">Suchen</button></div><p class="bad" id="seterr" role="alert"></p></form>
+  $('.body').innerHTML = `<form class="setbox" id="setform"><label for="setnr">Hast du ein Set? Such nach Nummer, Name oder Thema.</label><div><input id="setnr" type="search" enterkeyhint="search" autocomplete="off" spellcheck="false" maxlength="50" placeholder="Nummer oder Name"><button class="flat">Suchen</button></div><div class="themes">${['Ninjago', 'Friends', 'Minecraft', 'City', 'Star Wars', 'Creator'].map((t) => `<button type="button" data-t="${t}">${t}</button>`).join('')}</div><p class="bad" id="seterr" role="alert"></p><div id="hits" aria-live="polite"></div></form>
   ${store.sets.length ? `<h3>Eingetragene Sets <span>${store.sets.length}</span></h3><ul class="lots own">${store.sets.map((s, i) => [s, i]).reverse().map(([s, i]) => `<li><button data-set="${i}"><span>${esc(s.name)}<small>${esc(s.nr)}, ${s.year}</small></span><b>${known(s)}</b></button></li>`).join('')}</ul>` : ''}
   <div class="tools"><button class="flat" id="list">Liste einlesen</button><button class="flat" id="wipe" ${totalAll(store.stock) || store.sets.length || store.open.length ? '' : 'disabled'}>Alles löschen</button></div>`;
   $('#list').onclick = () => { sound.click(); lists(); };
   $('#wipe').onclick = () => {
     sound.click();
     dialog(`<h3>Alle Steine löschen?</h3><p>${many(totalAll(store.stock), 'Teil wird', 'Teile werden')} gelöscht${store.sets.length ? `, auch ${store.sets.length === 1 ? 'dein Set' : `deine ${store.sets.length} Sets`}` : ''}. Gemerkte Modelle bleiben. Das lässt sich nicht rückgängig machen.</p><div class="row"><button class="flat danger" id="sure">Alles löschen</button><button class="flat close">Behalten</button></div>`);
-    $('#sure', sheet).onclick = () => { store.stock = {}; store.sets = []; store.open = []; find = art = tint = ''; keep(); sheet.close(); sound.click(); parts('sets'); toast('Alle Steine sind gelöscht.'); };
+    $('#sure', sheet).onclick = () => { store.stock = {}; store.sets = []; store.open = []; find = art = tint = ''; hunt = null; keep(); sheet.close(); sound.click(); parts('sets'); toast('Alle Steine sind gelöscht.'); };
   };
   for (const b of all('[data-set]')) b.onclick = (e) => { e.stopPropagation(); sound.click(); setPage(store.sets[+b.dataset.set], true); };
-  let busy = false;
-  $('#setform').onsubmit = async (e) => {
-    e.preventDefault(); if (busy) return;
-    const nr = cleanNr($('#setnr').value), err = $('#seterr'), form = e.target; err.textContent = '';
-    if (!nr) { err.textContent = 'Gib nur die Ziffern der Setnummer ein, zum Beispiel 10698.'; return; }
-    busy = true; sound.click();
-    try {
-      const s = await findSet(nr); if (!form.isConnected) return;
-      if (s) setPage(s); else err.textContent = `Die Nummer ${nr} kenne ich nicht. Schau noch einmal auf den Karton oder vorne auf die Anleitung.`;
-    } catch { if (form.isConnected) err.textContent = 'Die Setlisten lassen sich gerade nicht öffnen. Versuch es noch einmal.'; } finally { busy = false; }
+  let busy = false; const err = $('#seterr'), hits = $('#hits'), field = $('#setnr'), BROKEN = 'Die Setlisten lassen sich gerade nicht öffnen. Versuch es noch einmal.';
+  const open = async (nr) => {
+    if (busy) return; busy = true;
+    try { const s = await findSet(nr); if (!field.isConnected) return; if (hunt) hunt.y = $('.body').scrollTop; if (s) setPage(s); else err.textContent = `Die Nummer ${nr} kenne ich nicht. Schau noch einmal auf den Karton oder such nach dem Namen.`; }
+    catch { if (field.isConnected) err.textContent = BROKEN; } finally { busy = false; }
   };
+  const search = async (q, n = 12) => {
+    err.textContent = ''; hits.innerHTML = '<p>Ich suche …</p>'; let found;
+    try { found = await searchSets(q); } catch { hits.innerHTML = ''; err.textContent = BROKEN; return; }
+    if (!field.isConnected || field.value.trim() !== q) return;
+    if (!found.length) { hunt = null; hits.innerHTML = ''; err.textContent = `Zu „${q}“ finde ich kein Set. Die Namen sind meist englisch. Versuch ein anderes Wort oder die Nummer.`; return; }
+    const draw = () => {
+      hunt = { q, n, y: 0 };
+      hits.innerHTML = `<p>${many(found.length, 'Set', 'Sets')} gefunden, neue und größere zuerst.${found.length > 40 ? ` Mit einem Wort oder Jahr dazu wird es weniger, zum Beispiel „${esc(q)} 2021“.` : ''}</p><ul class="lots own">${found.slice(0, n).map((h) => `<li><button type="button" data-nr="${esc(h.nr)}"><span>${esc(h.name)}<small>${esc(h.nr)}, ${esc(h.theme)}, ${h.year}${store.sets.some((x) => x.nr === h.nr) ? ' <strong>schon eingetragen</strong>' : ''}</small></span><b>${h.count}</b></button></li>`).join('')}</ul>${found.length > n ? '<button type="button" class="flat" id="more">Mehr zeigen</button>' : ''}`;
+      const m = $('#more'); if (m) m.onclick = () => { sound.click(); n += 24; draw(); };
+      for (const b of all('[data-nr]', hits)) b.onclick = () => { sound.click(); open(b.dataset.nr); };
+    };
+    draw();
+  };
+  for (const b of all('[data-t]')) b.onclick = () => { sound.click(); field.value = b.dataset.t; search(b.dataset.t); };
+  field.oninput = () => { if (!field.value) { hunt = null; hits.innerHTML = err.textContent = ''; } };
+  $('#setform').onsubmit = (e) => {
+    e.preventDefault(); const q = field.value.trim(), nr = /^[\d\s-]+$/.test(q) && cleanNr(q); err.textContent = hits.innerHTML = ''; hunt = null;
+    if (!q) { err.textContent = 'Gib eine Nummer, einen Namen oder ein Thema ein, zum Beispiel 10698 oder Ninjago.'; return; }
+    field.blur(); sound.click(); if (nr) open(nr); else search(q);
+  };
+  if (hunt) { const { q, n, y } = hunt; field.value = q; search(q, n).then(() => { if (hits.isConnected) $('.body').scrollTop = y; }); }
 }
 /** Ein Set ansehen: vor dem Übernehmen fehlende Teile abziehen, danach wieder entfernen. */
 function setPage(s, mine = false) {

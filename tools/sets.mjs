@@ -84,12 +84,16 @@ export const shard = (nr) => (/(\d{1,2})(-\d+)?$/.exec(nr)?.[1] ?? '0').padStart
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const dir = process.argv[2], t = {};
-  for (const n of ['colors', 'part_relationships', 'sets', 'inventories', 'inventory_parts', 'parts']) t[n] = gunzipSync(readFileSync(`${dir}/${n}.csv.gz`)).toString('utf8');
+  for (const n of ['colors', 'part_relationships', 'sets', 'inventories', 'inventory_parts', 'parts', 'themes']) t[n] = gunzipSync(readFileSync(`${dir}/${n}.csv.gz`)).toString('utf8');
   const { sets, lack, full, same } = convert(t), name = Object.fromEntries([...table(t.parts)].map((p) => [p.part_num, p.name]));
   if (Object.keys(sets).length < 15000) throw Error('Zu wenige Sets, die Tabellen sind wohl unvollständig. Es bleibt alles beim Alten.');
   const files = Array.from({ length: 100 }, () => ({})); for (const k in sets) files[+shard(k)][k] = sets[k];
   rmSync('public/sets', { recursive: true, force: true }); mkdirSync('public/sets', { recursive: true }); let size = 0;
   files.forEach((f, i) => { const s = `export default ${JSON.stringify(f).replace(/\],"/g, '],\n"')};\n`; size += s.length; writeFileSync(`public/sets/${String(i).padStart(2, '0')}.js`, s); });
+  // Namen und Themen für die Suche, ohne Sets, aus denen ich kein Teil kenne. Neue zuerst: Nummer, Name, Jahr, Teile, Thema, davon bekannt.
+  const th = Object.fromEntries([...table(t.themes)].map((x) => [x.id, x])), path = (id) => { const x = th[id]; return x ? (x.parent_id && th[x.parent_id] ? `${path(x.parent_id)} / ${x.name}` : x.name) : 'Ohne Thema'; }, themes = [];
+  const rows = [...full].filter(([, o]) => o.lots.size).map(([num, { s, lots }]) => { const p = path(s.theme_id); let i = themes.indexOf(p); if (i < 0) i = themes.push(p) - 1; return [num.replace(/-1$/, ''), s.name.replace(/\s+/g, ' '), +s.year, +s.num_parts, i, [...lots.values()].reduce((a, b) => a + b, 0)]; }).sort((a, b) => b[2] - a[2]);
+  writeFileSync('public/sets/names.js', `export const themes=${JSON.stringify(themes)};\nexport const sets=${JSON.stringify(rows.map((r) => r.join('\t')).join('\n'))};\n`);
   console.log(Object.keys(sets).length, 'Sets,', (size / 1e6).toFixed(1), 'MB');
   console.log('Zuordnung:'); for (const [a, b] of same) if (!/pr\d|pat|ps\d/.test(a)) console.log(' ', a, name[a] ?? '(gibt es nicht)', '->', PART[b].name);
   for (const nr of process.argv.slice(3)) { const { s, lots, other } = full.get(nr + '-1'); const k = [...lots.values()].reduce((a, b) => a + b, 0); console.log(nr, s.name, `${k} von ${s.num_parts} erkannt`); for (const [p, n] of [...other].sort((a, b) => b[1] - a[1])) console.log('  fehlt', n, p, name[p]); }

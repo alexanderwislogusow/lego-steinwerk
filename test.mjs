@@ -69,6 +69,16 @@ for (const [kind, test] of [['flugzeug', (P) => P.full], ['turm', (P) => P.shape
     apply(stock, { lots }, -1); if (Object.entries(JSON.parse(before)).some(([id, c]) => Object.entries(c).some(([k, n]) => stock[id]?.[k] !== n)) || Object.keys(stock).length !== Object.keys(JSON.parse(before)).length) fail('Set entfernen', nr);
   }
 }
+/* Sets nach Namen suchen: jede gefundene Nummer muss es geben. */
+{
+  globalThis.document = { baseURI: new URL('./public/', import.meta.url).href };
+  const { searchSets } = await import('./src/names.js'), { findSet } = await import('./src/sets.js');
+  for (const [q, nr] of [['Ninjago', '70670'], ['drache ninjago', '71753'], ['10698', '10698'], ['Polizei 2022', '60316'], ['millennium falcon', '75192']]) {
+    const l = await searchSets(q); if (!l.some((x) => x.nr === nr)) fail('Suche', q, l.length);
+    for (const x of l.slice(0, 5)) if ((await findSet(x.nr))?.name.replace(/\s+/g, ' ') !== x.name) fail('Suche findet falsches Set', x.nr);
+  }
+  if ((await searchSets('lego set')).length || (await searchSets('qqqq')).length) fail('Suche findet zu viel');
+}
 /* Katalog: keine Nummer doppelt. Alte Sets bekommen nur neue Teile dazu, und das nur einmal. */
 {
   if (new Set(PARTS.map((p) => p.id)).size !== PARTS.length) fail('Teil doppelt im Katalog');
