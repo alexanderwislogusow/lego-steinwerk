@@ -12,6 +12,7 @@ import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.util.Log;
 import android.view.View;
 import android.webkit.JavascriptInterface;
 import android.webkit.RenderProcessGoneDetail;
@@ -29,8 +30,6 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
-import java.nio.charset.StandardCharsets;
-import org.json.JSONObject;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -110,7 +109,9 @@ public class MainActivity extends Activity {
     private volatile File ready;
     private volatile boolean busy;
     private boolean visible, asked, quiet = true;
-    private long looked;
+    private volatile long looked;
+    private volatile int tries;
+    private static final String TAG = "Steinwerk";
 
     private static HttpURLConnection open(String url) throws IOException {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
@@ -125,6 +126,21 @@ public class MainActivity extends Activity {
         for (int n; (n = in.read(b)) > 0; ) out.write(b, 0, n);
     }
 
+    /** Neueste Version laut Weiterleitung. Anders als die API ohne Limit je Anschluss. */
+    private static String latest() throws IOException {
+        HttpURLConnection c = (HttpURLConnection) new URL("https://github.com/" + BuildConfig.REPO + "/releases/latest").openConnection();
+        c.setInstanceFollowRedirects(false);
+        c.setConnectTimeout(15000);
+        c.setReadTimeout(30000);
+        try {
+            String to = c.getHeaderField("Location");
+            if (to == null) throw new IOException("Keine Version gefunden, HTTP " + c.getResponseCode());
+            return to.substring(to.lastIndexOf('/') + 1);
+        } finally {
+            c.disconnect();
+        }
+    }
+
     /** Sucht im Hintergrund nach einer neuen Version und lädt sie. */
     private void look() {
         long now = System.currentTimeMillis();
@@ -133,9 +149,7 @@ public class MainActivity extends Activity {
         busy = true;
         new Thread(() -> {
             try {
-                java.io.ByteArrayOutputStream text = new java.io.ByteArrayOutputStream();
-                try (InputStream in = open("https://api.github.com/repos/" + BuildConfig.REPO + "/releases/latest").getInputStream()) { copy(in, text); }
-                String tag = new JSONObject(new String(text.toByteArray(), StandardCharsets.UTF_8)).getString("tag_name");
+                String tag = latest();
                 if (!tag.matches("v\\d{1,8}") || Integer.parseInt(tag.substring(1)) <= BuildConfig.VERSION_CODE) return;
                 File done = new File(getCacheDir(), "update-" + tag + ".apk");
                 if (!done.exists()) {
@@ -146,9 +160,14 @@ public class MainActivity extends Activity {
                     if (!part.renameTo(done)) return;
                 }
                 ready = done;
-                runOnUiThread(this::tell);
+                tries = 0;
+                Log.i(TAG, "Bereit: " + tag);
+                runOnUiThread(() -> { tell(); if (!visible) installQuietly(); });
             } catch (Exception e) {
-                // Offline oder gestört: beim nächsten Mal wieder.
+                // Offline oder gestört: erst ein paar Mal bald, dann beim nächsten Öffnen.
+                Log.w(TAG, "Suche fehlgeschlagen: " + e);
+                looked = 0;
+                if (++tries <= 4) web.postDelayed(() -> { if (visible) look(); }, tries * 10000L);
             } finally {
                 busy = false;
             }
@@ -190,6 +209,7 @@ public class MainActivity extends Activity {
                     s.commit(PendingIntent.getBroadcast(this, id, new Intent(DONE).setPackage(getPackageName()), flags).getIntentSender());
                 }
             } catch (IOException | RuntimeException e) {
+                Log.w(TAG, "Installation fehlgeschlagen: " + e);
                 if (id >= 0) try { pi.abandonSession(id); } catch (RuntimeException x) { /* schon weg */ }
             } finally {
                 busy = false;
@@ -202,6 +222,7 @@ public class MainActivity extends Activity {
         @SuppressWarnings("deprecation")
         public void onReceive(Context c, Intent i) {
             int status = i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
+            Log.i(TAG, "Installation: " + status + " " + i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE));
             if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
                 Intent ask = i.getParcelableExtra(Intent.EXTRA_INTENT);
                 if (visible && ask != null) { startActivity(ask); return; }
@@ -219,6 +240,7 @@ public class MainActivity extends Activity {
     protected void onStart() {
         super.onStart();
         visible = true;
+        tries = 0;
         look();
     }
 
@@ -227,6 +249,10 @@ public class MainActivity extends Activity {
     protected void onStop() {
         super.onStop();
         visible = false;
+        installQuietly();
+    }
+
+    private void installQuietly() {
         if (quiet && !asked && ready != null && Build.VERSION.SDK_INT >= 31 && getPackageManager().canRequestPackageInstalls()) install();
     }
 
