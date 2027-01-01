@@ -58,6 +58,16 @@ if (!check([{ p: '3001', c: 'rot', x: 0, y: 0, z: 0, r: 0 }, { p: '3001', c: 'ro
 for (const [kind, test] of [['flugzeug', (P) => P.full], ['turm', (P) => P.shape === 'bracket'], ['schiff', (P) => P.shape === 'turntop'], ['lkw', (P) => P.shape === 'tyre'], ['auto', (P) => P.shape === 'tyre'], ['villa', (P) => /^hinge/.test(P.shape)]]) {
   let m; for (let i = 1; !m && i < 15; i++) m = attempt({ kind, size: 1, stock: stocks.sonder, seed: i * 31 }); if (!m?.pieces.some((a) => test(PART[a.p]))) fail('Sonderteil fehlt in', kind);
 }
+/* Wünsche als Text */
+{
+  const { readWish } = await import('./src/wish.js');
+  for (const [t, ...want] of [['mottorad', 'motorrad'], ['großes rotes Motorrad', 'motorrad', 'rot', 2], ['Rennauto', 'auto'], ['Häuser', 'haus'], ['großes Haus', 'villa'], ['kleine gelbe Tulpe', 'blume', 'gelb', 0], ['hell blaue Rakete', 'rakete', 'hellblau'], ['Rosen', 'blume', 'rot'], ['rosa Blumen', 'blume', 'rosa'], ['Hundehütte', 'haus'], ['brauner Hund', 'hund', 'braun'], ['T-Rex', 'dino'], ['Einhorn'], ['Vater'], ['Hamburger'], ['Autobahn'], ['rot', undefined, 'rot']]) {
+    const w = readWish(t); if (w.kind !== want[0] || w.color !== want[1] || w.size !== want[2] && t !== 'großes Haus') fail('Wunsch', t, JSON.stringify(w));
+  }
+  if (readWish(' ') !== null || readWish('Pferd').near !== 'hund') fail('Wunsch leer');
+  // Die gewünschte Farbe muss auch im Modell vorherrschen.
+  for (const kind of KINDS) { let m; for (let i = 1; !m && i < 15; i++) m = attempt({ kind, size: 1, stock: {}, free: true, color: 'lila', seed: i * 31 }); const n = m?.pieces.filter((a) => a.c === 'lila').length ?? 0; if (n < m?.pieces.length * 0.08) fail('Farbe', kind, n, m?.pieces.length); }
+}
 /* Sets */
 {
   const { cleanNr, readLots, known, apply } = await import('./src/sets.js');

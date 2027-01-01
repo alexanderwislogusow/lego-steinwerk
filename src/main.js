@@ -3,11 +3,12 @@ import '@fontsource/rubik/500.css';
 import '@fontsource/rubik/700.css';
 import '@fontsource/rubik/900.css';
 import './style.css';
-import { PARTS, PART, GROUPS, COLORS, ANY, colorName, total, totalAll, change, readList, writeList } from './catalog.js';
+import { PARTS, PART, GROUPS, COLORS, ANY, isClear, colorName, total, totalAll, change, readList, writeList } from './catalog.js';
 import { attempt, generate, isBig, steps as makeSteps, replace, missing, stockColor } from './engine.js';
 import { store, save, take } from './store.js';
 import { cleanNr, findSet, known, apply, fresher } from './sets.js';
 import { searchSets } from './names.js';
+import { readWish } from './wish.js';
 import { show, pic } from './view.js';
 import * as sound from './sound.js';
 
@@ -16,7 +17,7 @@ const $ = (q, el = app) => el.querySelector(q), all = (q, el = app) => [...el.qu
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const many = (n, one, more) => `${n} ${n === 1 ? one : more}`;
 const BACK = '<button class="back" aria-label="Zurück"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4 7 12l8 8"/></svg></button>';
-const TYPES = { haus: 'Haus', turm: 'Turm', auto: 'Auto', totem: 'Totem', villa: 'Großes Haus', burg: 'Burg', lkw: 'Lastwagen', schiff: 'Segelschiff', flugzeug: 'Flugzeug', dino: 'Dinosaurier' };
+const TYPES = { haus: 'Haus', turm: 'Turm', auto: 'Auto', totem: 'Totem', villa: 'Großes Haus', burg: 'Burg', lkw: 'Lastwagen', schiff: 'Segelschiff', flugzeug: 'Flugzeug', dino: 'Dinosaurier', motorrad: 'Motorrad', blume: 'Blume', baum: 'Baum', rakete: 'Rakete', roboter: 'Roboter', hund: 'Hund', katze: 'Katze', herz: 'Herz' };
 // Eigener Schriftzug: jeder Buchstabe ist ein Stein.
 const LOGO = `<h1 class="logo" aria-label="Steinwerk">${[...'Steinwerk'].map((l, i) => `<span aria-hidden="true" class="l${i % 4}">${l}</span>`).join('')}</h1>`;
 const cloud = (x, y, s) => `<g transform="translate(${x} ${y}) scale(${s})"><path fill="#cfeafa" d="M0 52h150v-22h-22V12H64v14H34v10H0z"/><path fill="#fff" d="M0 40h150v-22h-22V0H64v14H34v10H0z"/><path fill="#fff" d="M72-6h14v8H72zM100-6h14v8h-14zM8 18h14v8H8z"/></g>`;
@@ -269,11 +270,12 @@ function lists() {
 }
 
 /* ---------- Entwerfen ---------- */
-let kind = 'haus', big = 0, free = false, ideas = [], picked = false;
+let kind = 'haus', big = 0, free = false, ideas = [], picked = false, hue = '', style = '', wish = '';
 const typePics = {};
 function design() {
-  page(`<div class="page"><div class="bar">${BACK}<h2>Neues Modell</h2></div><div class="body"><h3>Was soll es werden?</h3><div class="pick">${Object.entries(TYPES).map(([k, n]) => `<button data-k="${k}" class="box-${k}"><i hidden></i><img alt=""><b>${n}</b><small></small></button>`).join('')}</div>
+  page(`<div class="page"><div class="bar">${BACK}<h2>Neues Modell</h2></div><div class="body"><form class="setbox" id="wishform"><label for="wish">Was willst du bauen?</label><div><input id="wish" type="text" enterkeyhint="go" autocomplete="off" maxlength="80" placeholder="zum Beispiel: großes rotes Motorrad"></div><p id="got" role="status"></p></form><h3>Oder such dir etwas aus</h3><div class="pick">${Object.entries(TYPES).map(([k, n]) => `<button data-k="${k}" class="box-${k}"><i hidden></i><img alt=""><b>${n}</b><small></small></button>`).join('')}</div>
   <h3>Wie groß?</h3><div class="seg" id="size">${SIZES.map((s, i) => `<button data-n="${i}">${s[0].toUpperCase() + s.slice(1)}</button>`).join('')}</div>
+  <h3>Welche Farbe?</h3><select id="hue" aria-label="Hauptfarbe"><option value="">Egal</option>${Object.entries(COLORS).filter(([c]) => !isClear(c)).map(([c, [n]]) => `<option value="${c}">${n}</option>`).join('')}</select>
   <h3>Mit welchen Steinen?</h3><div class="seg" id="free"><button data-f="">Nur mit meinen</button><button data-f="1">Fehlende aufschreiben</button></div></div>
   <div class="dock"><p id="say"></p><button class="brick red" id="go">Entwerfen</button></div></div>`);
   const fits = {};
@@ -284,8 +286,23 @@ function design() {
     const here = fits[kind]?.find(([i]) => i === big);
     $('#say').textContent = free ? 'Du bekommst eine Liste, was noch fehlt.' : fits[kind] && !here ? `${TYPES[kind]} in ${SIZES[big]}: Dafür reichen deine Steine wahrscheinlich nicht.` : here ? `Nur mit deinen Steinen, etwa ${here[1]} Teile.` : 'Nur mit deinen Steinen.';
   };
-  for (const b of all('.pick button')) b.onclick = () => { sound.click(); kind = b.dataset.k; picked = true; draw(); };
-  for (const b of all('#size button')) b.onclick = () => { sound.click(); big = +b.dataset.n; picked = true; draw(); };
+  // Der Text stellt nur die Auswahl darunter ein, so sieht man sofort, was verstanden wurde.
+  const field = $('#wish'), got = $('#got'); field.value = wish; $('#hue').value = hue; $('#hue').onchange = () => { hue = $('#hue').value; };
+  const read = () => {
+    wish = field.value; const w = readWish(wish); got.className = ''; if (!w) { got.textContent = ''; return false; }
+    if (!w.kind) {
+      const other = w.unknown ? `„${w.unknown}“ kann ich noch nicht.` : 'Was soll es denn werden?'; got.className = 'bad';
+      got.innerHTML = `${esc(other)} ${w.near ? `Am nächsten kommt: <button type="button" class="flat" data-near="${w.near}">${TYPES[w.near]}</button>` : 'Such dir unten etwas aus.'}`;
+      const b = $('[data-near]', got); if (b) b.onclick = () => { sound.click(); field.value = TYPES[w.near]; read(); };
+      return false;
+    }
+    kind = w.kind; picked = true; if (w.size !== undefined) big = w.size; hue = w.color ?? ''; style = w.style ?? ''; $('#hue').value = hue;
+    got.textContent = `Verstanden: ${TYPES[kind]}, ${SIZES[big]}${hue ? `, ${colorName(hue)}, soweit deine Steine reichen` : ''}.${w.more ? ' Ich baue immer nur ein Modell auf einmal.' : ''}`; draw(); return true;
+  };
+  field.oninput = read; $('#wishform').onsubmit = (e) => { e.preventDefault(); if (read()) { field.blur(); sound.click(); invent(); } };
+  const clear = () => { field.value = wish = got.textContent = style = ''; };
+  for (const b of all('.pick button')) b.onclick = () => { sound.click(); clear(); kind = b.dataset.k; picked = true; draw(); };
+  for (const b of all('#size button')) b.onclick = () => { sound.click(); big = +b.dataset.n; picked = true; if (wish) got.textContent = ''; draw(); };
   for (const b of all('#free button')) b.onclick = () => { sound.click(); free = !!b.dataset.f; draw(); };
   $('#go').onclick = () => { sound.click(); invent(); };
   let gone = false; leave = () => (gone = true);
@@ -294,8 +311,8 @@ function design() {
     const rest = () => new Promise((r) => setTimeout(r));
     // Bilder nacheinander, damit die Seite sofort da ist.
     for (const b of all('.pick button')) { const k = b.dataset.k; if (!typePics[k]) { await rest(); if (gone) return; typePics[k] = [still(sample(k, 0)), sample(k, 0).length]; } $('img', b).src = typePics[k][0]; $('i', b).innerHTML = `ab ${typePics[k][1]}<small>Teile</small>`; $('i', b).hidden = false; }
-    for (const k of Object.keys(TYPES).sort((a, b) => (b === kind) - (a === kind))) {
-      const f = [];
+    while (Object.keys(fits).length < Object.keys(TYPES).length) {
+      const k = fits[kind] ? Object.keys(TYPES).find((x) => !fits[x]) : kind, f = []; // das Gewählte zuerst
       for (const n of [0, 1, 2]) { const [m] = await generate({ kind: k, size: n, stock: store.stock }, { ms: isBig(k) ? 1500 : 220, want: 1, stop: () => gone }); if (gone) return; if (m) f.push([n, Math.round(m.pieces.length / 5) * 5 || 5]); else if (isBig(k)) break; }
       fits[k] = f; draw();
     }
@@ -308,7 +325,7 @@ async function invent() {
   $('.view').append(w);
   let off = false; const before = leave; leave = () => { off = true; before(); };
   $('button', w).onclick = () => { off = true; w.remove(); };
-  const [r] = await Promise.all([generate({ kind, size: big, stock: store.stock, free }, { ms: isBig(kind) ? 12000 : 3000, stop: () => off }), new Promise((f) => setTimeout(f, 700))]);
+  const [r] = await Promise.all([generate({ kind, size: big, stock: store.stock, free, color: hue || undefined, style: style || undefined }, { ms: isBig(kind) ? 12000 : 3000, stop: () => off }), new Promise((f) => setTimeout(f, 700))]);
   if (off) return;
   if (!r.length) { w.remove(); return toast(free ? 'Das hat diesmal nicht geklappt. Versuch es noch einmal.' : 'Dafür reichen deine Steine nicht. Nimm eine andere Größe oder „Fehlende aufschreiben“.'); }
   ideas = r.map((m) => ({ ...m, title: TYPES[m.kind] })); sound.hooray(); model(0);

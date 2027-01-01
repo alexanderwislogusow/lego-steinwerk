@@ -35,6 +35,14 @@ const JOBS = {
   lkw: { wedge: ['dach', 'wand'], bracket: { on: ['wand', 'dach', 'rand'], dirs: [3, 1], ids: ['98138', '6141', '3070'], color: 'licht', most: 3 }, turret: ['wand', 'rand'], beacon: true, hinge: ['rand', 'wand'], holes: ['unten', 'rand'], ends: ['unten'], top: ['wand'], topDirs: [3], curves: ['wand'], cheese: ['wand'], tiles: ['dach', 'rand', 'wand', 'unten'], buy: ['top'] },
   schiff: { wedge: ['deck', 'rand'], bracket: { on: ['rumpf', 'rand', 'deck'], dirs: [0, 2, 1, 3], ids: ['98138', '6141', '33291', '3070'], color: 'dach', most: 8 }, turret: ['deck'], hatch: ['deck'], hinge: ['rumpf'], under: ['rumpf', 'rand'], skin: ['rumpf'], holes: ['rumpf'], buy: ['under'] },
   flugzeug: { wedge: ['rand', 'wand'], bracket: { on: ['unten', 'rand', 'dach'], dirs: [3], ids: ['98138', '6141', '3070'], color: 'rand', most: 6 }, hinge: ['wand'], holes: ['wand', 'unten'], ends: ['rand'], under: ['wand'], top: ['wand', 'glas', 'dach'], topDirs: [3], bow: ['wand'], sides: ['wand'], curves: ALL, cheese: ['rand', 'unten', 'dach'], tiles: ALL, buy: ['wedge', 'top', 'under', 'bow', 'sides'] },
+  motorrad: { top: ['wand'], topDirs: [1, 3], curves: ['wand', 'sitz'], cheese: ['wand', 'rand'], tiles: ['sitz'], buy: ['top'] },
+  blume: { under: ['bluete', 'topf'], underDirs: [1, 3], top: ['bluete'], topDirs: [1, 3], curves: ['stiel'], buy: ['under', 'top'] },
+  baum: { under: ['laub'], top: ['laub'], curves: ['laub'], cheese: ['laub', 'stamm'] },
+  rakete: { bracket: { on: ['wand', 'rand'], dirs: [0, 1, 3], ids: ['98138', '6141'], color: 'rand', most: 3 }, top: ['dach'], curves: ['dach'], cheese: ['dach'], skin: ['wand'], buy: ['top'] },
+  roboter: { turret: ['wand'], curves: ['rand'], cheese: ['rand'], hinge: ['rand'], tiles: ['wand'], holes: ['unten', 'rand'] },
+  hund: { under: ['wand'], top: ['wand', 'rand'], curves: ['wand', 'dach'], cheese: ['wand', 'rand'], buy: ['top', 'under'] },
+  katze: { under: ['wand'], top: ['wand', 'dach'], curves: ['wand', 'rand'], cheese: ['wand', 'dach', 'rand'], buy: ['top', 'under'] },
+  herz: { under: ['wand'], underDirs: [1, 3], top: ['wand'], topDirs: [1, 3], curves: ['wand'], tiles: ['unten'], buy: ['top', 'under'] },
   dino: { hinge: ['wand', 'dach'], under: ['wand', 'dach'], top: ['wand', 'dach'], curves: ALL, cheese: ALL, buy: ['top', 'under'] }
 };
 
@@ -51,7 +59,7 @@ export function* finish(s, kind) {
   const tint = (p, c, buy, far = 0.6) => {
     if (s.left(p, c) > 0) return { c };
     if (s.left(p, ANY) > 0) return { c, any: true };
-    let best = null, min = s.free ? 0.12 : far;
+    let best = null, min = s.free ? 0.12 : s.pure ? Math.min(far, 0.2) : far;
     for (const k in s.stock[p] ?? {}) if (k !== ANY && COLORS[k] && s.left(p, k) > 0 && isClear(k) === isClear(c)) { const d = apart(k, c); if (d < min) { min = d; best = k; } }
     return best ? { c: best } : s.free && buy ? { c } : null;
   };
@@ -223,7 +231,7 @@ export function* finish(s, kind) {
   if (job.turret) turret(job.turret, job.beacon);
   if (job.hatch) hatch(job.hatch);
   if (job.bracket) { brackets(job.bracket); yield; }
-  if (job.under) { shape(job.under, UNDER, true, [0, 1, 2, 3], buys('under')); yield; }
+  if (job.under) { shape(job.under, UNDER, true, job.underDirs ?? [0, 1, 2, 3], buys('under')); yield; }
   if (job.top) { shape(job.top, TOP, false, job.topDirs ?? [0, 1, 2, 3], buys('top')); yield; }
   if (job.bow) bows(job.bow, buys('bow'));
   if (job.sides) { shape(job.sides, TOP, false, [0, 2], buys('sides')); yield; }

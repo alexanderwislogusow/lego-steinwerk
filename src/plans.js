@@ -21,7 +21,7 @@ function reachable(s, y, cells, reach) {
 }
 /** Legt eine Lage und gibt die neue Höhe zurück, 0 heißt gescheitert.
  *  must: Die Fläche soll geschlossen sein. Fehlen Platten, werden es Steine. */
-function* put(s, y, h, cells, must = false) {
+export function* put(s, y, h, cells, must = false) {
   for (const [reach, loss] of must ? [[2, 0], [2, 0], [2, 0]] : [[2, 0.05], [2, 0.12], [2, 0.4], [1, 0.4], [0, 0.4]]) {
     yield;
     const c = reachable(s, y, cells, reach), gone = cells.size - c.size, spare = Math.ceil(cells.size * 0.04);

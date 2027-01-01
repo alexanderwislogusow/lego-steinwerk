@@ -28,6 +28,8 @@ Unter „Meine Steine“ lassen sich ganze Sets über Nummer, Name oder Thema ei
 - `src/catalog.js` Teile, Farben, Listen, `src/more.js` seltenere Teile. Kommen Teile dazu, in `src/sets.js` `VERSION` hochzählen, dann ergänzen sich eingetragene Sets von selbst
 - `src/engine.js` Baupläne, Generator, Prüfung, Schritte, Ersatzteile
 - `src/plans.js` große Baupläne: Burg, großes Haus, Lastwagen, Segelschiff, Flugzeug, Dinosaurier
+- `src/figures.js` freie Formen: Motorrad, Blume, Baum, Rakete, Roboter, Hund, Katze, Herz
+- `src/wish.js` versteht Wünsche als Text („großes rotes Motorrad“): Modell, Farbe, Größe
 - `src/finish.js` Feinschliff mit besonderen Teilen: Bögen, Schrägen, Fliesen, Blumen, seitlich angesteckte Lampen
 - `src/view.js` 3D-Formen und Anzeige
 - `src/main.js` Oberfläche

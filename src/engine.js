@@ -3,6 +3,7 @@
 // Vierteldrehungen. Bei Schrägen zeigt die tiefe Seite nach: 0 -z, 1 +x, 2 +z, 3 -x.
 import { PARTS, PART, ANY, COLORS, isClear } from './catalog.js';
 import { BIG, fix, gear } from './plans.js';
+import { FIGURES } from './figures.js';
 import { finish, DIR } from './finish.js';
 
 export const size = (p, r) => (r % 2 ? [PART[p].d, PART[p].w] : [PART[p].w, PART[p].d]);
@@ -138,7 +139,7 @@ class Site {
       // Große Modelle sollen aus einem Guss wirken: die ähnlichste Farbe, die noch da ist.
       let far = 9;
       for (const c in this.stock[p] ?? {}) { const d = c === ANY || this.left(p, c) <= 0 ? 9 : apart(c, want); if (d < far) { far = d; best = c; } }
-      if (best && (far < 0.12 || !this.free)) return { c: best, q: 1.5 - 4 * far };
+      if (best && (far < 0.12 || !this.free)) return { c: best, q: this.pure ? 1 - 16 * far : 1.5 - 4 * far };
       best = null;
     } else
     for (const c in this.stock[p] ?? {}) { const n = this.left(p, c); if (c !== ANY && n > 0 && n + this.rand() - (isClear(c) ? 0.5 : 0) > most) { most = n + this.rand(); best = c; } }
@@ -371,9 +372,9 @@ const PLANS = {
     else for (const x of [0, 1]) s.extra(['4589', '3062', '6141'], x, y, x, 'rand');
   }
 };
-Object.assign(PLANS, BIG);
+Object.assign(PLANS, BIG, FIGURES);
 export const KINDS = Object.keys(PLANS);
-export const isBig = (kind) => kind in BIG;
+export const isBig = (kind) => kind in BIG || kind in FIGURES;
 
 /* ---------- Prüfung, unabhängig vom Entwerfen ---------- */
 /** Liefert eine Liste von Fehlern. Leer heißt: baubar und stabil verbunden. */
@@ -415,8 +416,32 @@ const KIND_LOOKS = {
   flugzeug: [{ wand: 'weiss', rand: 'hellgrau', dach: 'blau', unten: 'dunkelgrau' }, { wand: 'gelb', rand: 'weiss', dach: 'rot', unten: 'schwarz' }, { wand: 'rot', rand: 'weiss', dach: 'dunkelblau', unten: 'dunkelgrau' }],
   dino: [{ wand: 'gruen', dach: 'hellgruen' }, { wand: 'mittelblau', dach: 'orange' }, { wand: 'orange', dach: 'dunkelbraun' }, { wand: 'lila', dach: 'rosa' }]
 };
-function look(stock, rand, kind) {
+// Feste Farbwelten für die freien Formen. Genommen wird, wofür viele Steine da sind.
+const PAINT = {
+  motorrad: ['rot', 'blau', 'gelb', 'gruen', 'schwarz', 'orange'].map((c) => ({ wand: c, rand: 'hellgrau', unten: 'dunkelgrau', sitz: c === 'schwarz' ? 'dunkelbraun' : 'schwarz' })),
+  blume: [['rot', 'gelb'], ['gelb', 'braun'], ['rosa', 'gelb'], ['lila', 'gelb'], ['orange', 'dunkelbraun'], ['weiss', 'gelb'], ['hellblau', 'weiss'], ['blau', 'gelb']].map(([bluete, mitte]) => ({ bluete, mitte, stiel: 'gruen', topf: bluete === 'orange' ? 'weiss' : 'hellbraun' })),
+  baum: [{ laub: 'gruen', frucht: 'rot' }, { laub: 'hellgruen', frucht: 'rot' }, { laub: 'dunkelgruen', frucht: 'gelb' }].map((c) => ({ stamm: 'braun', ...c })),
+  rakete: [['weiss', 'rot', 'hellgrau'], ['rot', 'weiss', 'gelb'], ['hellgrau', 'blau', 'weiss'], ['blau', 'gelb', 'weiss'], ['gelb', 'rot', 'blau']].map(([wand, dach, rand]) => ({ wand, dach, rand, unten: 'dunkelgrau' })),
+  roboter: [['hellgrau', 'rot', 'dunkelgrau'], ['blau', 'gelb', 'hellgrau'], ['rot', 'gelb', 'hellgrau'], ['gelb', 'blau', 'dunkelgrau'], ['hellgruen', 'orange', 'dunkelgrau']].map(([wand, dach, rand]) => ({ wand, dach, rand, unten: 'dunkelgrau' })),
+  hund: [['hellbraun', 'dunkelbraun', 'weiss'], ['braun', 'dunkelbraun', 'beige'], ['weiss', 'braun', 'beige'], ['beige', 'braun', 'weiss'], ['schwarz', 'hellbraun', 'hellbraun']].map(([wand, dach, rand]) => ({ wand, dach, rand })),
+  katze: [['orange', 'hellbraun', 'weiss'], ['hellgrau', 'dunkelgrau', 'weiss'], ['weiss', 'hellgrau', 'beige'], ['schwarz', 'dunkelgrau', 'weiss'], ['beige', 'braun', 'weiss']].map(([wand, dach, rand]) => ({ wand, dach, rand, pupille: 'hellgruen', nase: 'rosa' })),
+  herz: [{ wand: 'rot', rand: 'rosa', unten: 'weiss' }]
+};
+/** Welche Rolle die Hauptfarbe trägt, wenn sich jemand eine Farbe wünscht. */
+const MAIN = { blume: 'bluete', baum: 'laub', schiff: 'rumpf' };
+function look(stock, rand, kind, wish) {
+  const s = colors(stock, rand, kind); if (!wish) return s;
+  const role = MAIN[kind] ?? 'wand', was = s[role]; s[role] = wish;
+  for (const r of ['dach', 'mitte', 'stiel', 'topf', 'stamm', 'sitz', 'deck', 'segel']) if (s[r] === wish && r !== role) s[r] = r === 'stiel' ? 'dunkelgruen' : was !== wish ? was : wish === 'weiss' ? 'rot' : 'weiss';
+  return s;
+}
+function colors(stock, rand, kind) {
   const s = { boden: 'gruen', fenster: 'weiss', kamin: 'dunkelgrau', blume0: 'rot', blume1: 'gelb', glas: 'hellblau', reifen: 'schwarz', licht: 'gelb', bremse: 'rot', gelaender: 'weiss', rumpf: 'braun', deck: 'beige', mast: 'dunkelbraun', segel: 'weiss', auge: 'schwarz', felge: 'hellgrau', ...LOOKS[(rand() * LOOKS.length) | 0], ...(KIND_LOOKS[kind] && KIND_LOOKS[kind][(rand() * KIND_LOOKS[kind].length) | 0]) };
+  if (PAINT[kind]) {
+    const have = {}; for (const P of PARTS) if (P.gen === 'box') for (const [c, k] of Object.entries(stock[P.id] ?? {})) have[c] = (have[c] ?? 0) + k * P.w * P.d * P.h;
+    const lead = MAIN[kind] ?? 'wand', most = Math.max(1, ...PAINT[kind].map((p) => have[p[lead]] ?? 0));
+    return Object.assign(s, PAINT[kind].map((p) => [p, ((have[p[lead]] ?? 0) / most + 0.15) * (0.3 + rand())]).sort((a, b) => b[1] - a[1])[0][0]);
+  }
   // Hauptfarben danach wählen, wovon wirklich viel da ist.
   const many = (test) => { const n = {}; for (const P of PARTS) if (test(P)) for (const [c, k] of Object.entries(stock[P.id] ?? {})) if (c !== ANY && !isClear(c)) n[c] = (n[c] ?? 0) + k * P.w * P.d; return Object.entries(n).sort((a, b) => b[1] * (0.6 + rand() * 0.4) - a[1] * (0.6 + rand() * 0.4)); };
   const w = many((P) => P.gen === 'box' && P.h === 3)[0], d = many((P) => P.gen === 'slope').find(([c]) => c !== w?.[0]);
@@ -432,8 +457,9 @@ export const setTrace = (f) => (trace = f);
 // Diese Modelle werden gespiegelt, damit Bug und Kopf auf dem Bild nach vorn zeigen.
 const FLIP = new Set(['schiff', 'dino']);
 /** Ein Versuch, in Häppchen. null, wenn es mit diesem Zufall nicht klappt. */
-function* tryOnce({ kind, size: n, stock, free, seed }) {
-  const rand = rng(seed), s = new Site(stock, look(stock, rand, kind), !!free, rand); s.big = isBig(kind); s.flip = FLIP.has(kind);
+function* tryOnce({ kind, size: n, stock, free, seed, color, style }) {
+  const rand = rng(seed), s = new Site(stock, look(stock, rand, kind, color), !!free, rand); s.style = style; s.pure = kind in FIGURES; // bei kleinen Formen zählt die Farbe mehr als große Steine
+  s.big = isBig(kind); s.flip = FLIP.has(kind);
   const run = PLANS[kind](s, n, rand);
   const why = run?.next ? yield* run : run;
   if (why) { trace?.(why, s); return null; }
@@ -448,19 +474,22 @@ function* tryOnce({ kind, size: n, stock, free, seed }) {
   const pieces = s.pieces.map((a, i) => [a, i]).filter(([, i]) => !g || g[i] === main).sort(([a, i], [b, j]) => level(a) - level(b) || i - j).map(([{ o, ...a }]) => (FLIP.has(kind) ? { ...a, x: -a.x - size(a.p, a.r)[0], r: mirrored(a.p, a.r) } : a));
   const bad = check(pieces, free ? null : stock);
   if (bad.length) { trace?.(bad, s); return null; }
-  return { kind, size: n, seed, pieces };
+  // Wie weit die Farben im Schnitt vom Wunsch weg sind, nach Fläche.
+  let off = 0, area = 0; if (s.pure) for (const a of s.pieces) if (s.scheme[a.o]) { const k = PART[a.p].w * PART[a.p].d * Math.min(3, PART[a.p].h); off += k * apart(a.c, s.scheme[a.o]); area += k; }
+  return { kind, size: n, seed, pieces, ...(s.pure && { off: off / (area || 1) }) };
 }
 export function attempt(req) { const g = tryOnce(req); for (;;) { const r = g.next(); if (r.done) return r.value; } }
 /** Bis zu want verschiedene Entwürfe. Gibt zwischendurch die Bedienung frei. */
 export async function generate(req, { ms = 2500, want = 3, stop = () => false } = {}) {
-  const out = [], end = performance.now() + ms;
+  // Bei freien Formen mehr Entwürfe machen und die farblich besten nehmen.
+  const out = [], end = performance.now() + ms, soon = performance.now() + 4000, pool = want > 1 && req.kind in FIGURES ? want * 5 : want;
   let run = null, seed = req.seed ?? (Math.random() * 2 ** 31) | 0;
-  while (out.length < want && performance.now() < end && !stop()) {
+  while (out.length < pool && performance.now() < (out.length < want ? end : Math.min(end, soon)) && !stop()) {
     const until = performance.now() + 25;
-    while (performance.now() < until && out.length < want) { run ??= tryOnce({ ...req, seed: seed++ }); const r = run.next(); if (r.done) { run = null; if (r.value) out.push(r.value); } }
+    while (performance.now() < until && out.length < pool) { run ??= tryOnce({ ...req, seed: seed++ }); const r = run.next(); if (r.done) { run = null; if (r.value) out.push(r.value); } }
     await new Promise((r) => setTimeout(r));
   }
-  return out;
+  return out.sort((a, b) => (a.off ?? 0) - (b.off ?? 0)).slice(0, want).map(({ off, ...m }) => m);
 }
 
 /* ---------- Anleitung ---------- */

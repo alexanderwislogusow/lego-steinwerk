@@ -1,0 +1,205 @@
+// Freie Formen: Ein Modell wird als Körper aus Kugeln, Scheiben und Quadern
+// beschrieben, in Lagen von einem Stein Höhe. shape() legt daraus Steine.
+// x, z in Noppen, i in Lagen. Vorn ist -z, seitlich gesehene Modelle schauen nach -x.
+import { put } from './plans.js';
+import { size } from './engine.js';
+import { PART } from './catalog.js';
+const key = (x, z) => `${x},${z}`, xz = (k) => k.split(',').map(Number), UP = 1.2;
+
+class Body {
+  constructor() { this.rows = []; this.later = []; }
+  set(x, i, z, role) { if (i >= 0) (this.rows[i] ??= new Map()).set(key(x, z), role); }
+  has(x, i, z) { return !!this.rows[i]?.has(key(x, z)); }
+  /** Quader von Feld bis Feld, Ende nicht mehr dabei. */
+  box(x0, x1, i0, i1, z0, z1, role) { for (let i = i0; i < i1; i++) for (let x = x0; x < x1; x++) for (let z = z0; z < z1; z++) this.set(x, i, z, role); return this; }
+  /** Füllt alle Felder im Bereich, für die test(x, h, z) in Noppen wahr ist. */
+  fill([x0, x1, h0, h1, z0, z1], test, role) {
+    for (let i = Math.max(0, Math.floor(h0 / UP)); i < Math.ceil(h1 / UP); i++) for (let x = Math.floor(x0); x < Math.ceil(x1); x++) for (let z = Math.floor(z0); z < Math.ceil(z1); z++) if (test(x + 0.5, (i + 0.5) * UP, z + 0.5)) this.set(x, i, z, typeof role === 'function' ? role(x + 0.5, (i + 0.5) * UP, z + 0.5) : role);
+    return this;
+  }
+  ball(x, h, z, rx, rh, rz, role, p = 2) { return this.fill([x - rx, x + rx, h - rh, h + rh, z - rz, z + rz], (a, b, c) => Math.abs((a - x) / rx) ** p + Math.abs((b - h) / rh) ** p + Math.abs((c - z) / rz) ** p < 1, role); }
+  /** Stehende Scheibe, z von bis. */
+  disc(x, h, r, z0, z1, role) { return this.fill([x - r, x + r, h - r, h + r, z0, z1], (a, b) => (a - x) ** 2 + (b - h) ** 2 < r * r, role); }
+  /** Strang aus Kugeln, mindestens zwei Felder dick. */
+  line([x, h], [u, v], r, q, role) { const m = Math.ceil(Math.hypot(u - x, v - h) * 2); for (let t = 0; t <= m; t++) { const k = r + ((q - r) * t) / m, s = Math.max(k, 1.05); this.ball(x + ((u - x) * t) / m, h + ((v - h) * t) / m, 0, s, s, s, role); } return this; }
+  /** Merkt sich Farbtupfer für später, wenn feststeht, was trägt. tint: Farbe oder Funktion der alten. */
+  face(x, i, role) { this.later.push([i, (m) => m.filter(([a]) => a === x).sort((a, b) => a[1] - b[1]).slice(0, 1), role]); return this; }
+  both(x, i, role) { this.later.push([i, (m) => { const l = m.filter(([a]) => a === x).sort((a, b) => a[1] - b[1]); return l.length ? [l[0], l.at(-1)] : []; }, role]); return this; }
+  spot(i, pick, role) { this.later.push([i, pick, role]); return this; }
+}
+/** Höchstens zwei Noppen Überhang, und nur an Feldern derselben Farbe: sonst hält es nicht. */
+function carry(rows) {
+  for (let i = 1; i < rows.length; i++) {
+    const m = rows[i], low = rows[i - 1], ok = new Set([...m.keys()].filter((k) => low.has(k))); let edge = [...ok];
+    for (let r = 0; r < 2; r++) { const next = []; for (const k of edge) { const [x, z] = xz(k); for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const n = key(x + a, z + b); if (m.has(n) && !ok.has(n)) { if (m.get(n) !== m.get(k)) continue; ok.add(n); next.push(n); } } } edge = next; }
+    for (const k of m.keys()) if (!ok.has(k)) m.delete(k);
+    if (!m.size) { rows.length = i; break; }
+  }
+  return rows;
+}
+/** Legt alle Lagen. Dicke Körper werden innen hohl, mit Stützen. */
+function* shape(s, body, y = 0) {
+  const rows = carry(Array.from(body.rows, (m) => m ?? new Map()));
+  // Farbtupfer nur dort, wo direkt darunter etwas trägt.
+  for (const [i, pick, role] of body.later) { const m = rows[i]; if (m) for (const [x, z] of pick([...m.keys()].map(xz))) { const k = key(x, z); if (m.has(k) && (!i || rows[i - 1].has(k))) m.set(k, role); } }
+  for (let i = 0; i < rows.length; i++) {
+    const m = rows[i], lo = rows[i - 1], c = new Map();
+    const deep = (x, z) => { for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (!m.has(key(x + a, z + b))) return false; return true; };
+    const flare = (x, z) => { for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) { const k = key(x + a, z + b); if (m.has(k) && !lo.has(k)) return true; } return false; };
+    for (const [k, role] of m) {
+      const [x, z] = xz(k);
+      if (i && lo.has(k) && rows[i + 1]?.has(k) && rows[i + 2]?.has(k) && deep(x, z) && !flare(x, z) && !(((x % 6) + 6) % 6 < 2 && ((z % 6) + 6) % 6 < 2)) continue;
+      c.set(k, { role });
+    }
+    if (!c.size) return 'leer';
+    if (!(y = yield* put(s, y, 3, c))) return 'koerper';
+  }
+  s.top = y;
+}
+/** Streut kleine Teile auf freie Noppen ab Höhe low. */
+function strew(s, rand, low, share, ids, role) {
+  const full = new Set(); for (const a of s.pieces) { const [w, d] = size(a.p, a.r); for (let i = 0; i < w; i++) for (let j = 0; j < d; j++) for (let h = 0; h < PART[a.p].h; h++) full.add(`${a.x + i},${a.y + h},${a.z + j}`); }
+  for (const k of [...s.stud.keys()]) { const [y, a, b] = k.split(':').map(Number), x = (a - 1) / 2, z = (b - 1) / 2; if (y > low && a % 2 && b % 2 && !full.has(`${x},${y},${z}`) && rand() < share) s.extra(ids, x, y, z, role()); }
+}
+
+/** Spitze in der Mitte der obersten Lage, ohne Mittelnoppe zwei kleine daneben. */
+function tip(s, ids, role) { const y = s.top; if (s.extra(['87580'], -1, y, -1, role)) s.extra(ids, -0.5, y + 1, -0.5, role); else for (const x of [-1, 0]) s.extra(ids, x, y, x, role); }
+
+/* ---------- Blume ---------- */
+function* blume(s, n, rand) {
+  const b = new Body(), P = [2, 3, 3][n], ph = [2, 2, 3][n], tulip = s.style ? s.style === 'tulpe' : rand() < 0.25, stem = [4, 5, 7][n];
+  b.box(-P + 1, P - 1, 0, 1, -P + 1, P - 1, 'topf').box(-P, P, 1, ph, -P, P, 'topf'); if (n) b.box(-P + 1, P - 1, 0, 1, -P, P, 'topf').box(-P, P, 0, 1, -P + 1, P - 1, 'topf');
+  b.box(-P, P, ph - 1, ph, -P, P, 'topf');
+  const top = ph + stem; b.box(-1, 1, ph, top, -1, 1, 'stiel');
+  const lw = n ? 2 : 1, l = ph + 1;
+  b.box(1, 2 + lw, l, l + 1, -1, 1, 'stiel').box(2, 3 + lw, l + 1, l + 2, -1, 1, 'stiel'); const k = n ? l + 2 : l;
+  b.box(-2 - lw, -1, k, k + 1, -1, 1, 'stiel').box(-3 - lw, -2, k + 1, k + 2, -1, 1, 'stiel');
+  if (tulip) {
+    const R = [2, 3, 4][n], H = [3, 4, 5][n];
+    for (let i = 0; i < H; i++) { const r = Math.min(R, 2 + i); b.box(-r, r, top + i, top + i + 1, -r + (r > 2 ? 1 : 0), r - (r > 2 ? 1 : 0), 'bluete'); if (r > 2) b.box(-r + 1, r - 1, top + i, top + i + 1, -r, r, 'bluete'); }
+    const t = top + H, e = R - 1; for (const [x, z] of [[-e, -e], [e - 1, -e], [-e, e - 1], [e - 1, e - 1]]) { b.set(x, t, z, 'bluete'); } if (R > 2) b.box(-1, 1, t, t + 1, -R, -R + 1, 'bluete').box(-1, 1, t, t + 1, R - 1, R, 'bluete');
+  } else {
+    const R = [4.6, 6, 7.8][n], h = top * UP + R - 0.7, N = 6, far = R * 0.66, r = R * 0.32;
+    for (let j = 0; j < N; j++) { const w = -Math.PI / 2 + (j * 2 * Math.PI) / N; b.disc(Math.cos(w) * far, h + Math.sin(w) * far, r, -1, 1, 'bluete'); }
+    b.disc(0, h, R * 0.52, -1, 1, 'bluete').disc(0, h, R * 0.34, -1, 1, 'mitte').box(-1, 1, top, top + 1, -1, 1, 'bluete');
+  }
+  const why = yield* shape(s, b); if (why) return why;
+  for (const [x, z] of [[P - 1, -P], [-P, -P], [P - 1, P - 1], [-P, P - 1]]) s.extra(['33291', '6141'], x, ph * 3, z, 'mitte');
+}
+
+/* ---------- Baum ---------- */
+function* baum(s, n, rand) {
+  const b = new Body(), fir = s.style ? s.style === 'tanne' : rand() < 0.35, T = n === 2 ? 2 : 1;
+  if (fir) {
+    const R = [4, 5, 7][n], up = [2, 2, 3][n]; b.box(-T - 1, T + 1, 0, 1, -T, T, 'stamm').box(-T, T, 0, 1, -T - 1, T + 1, 'stamm').box(-T, T, 0, up, -T, T, 'stamm');
+    let i = up;
+    // Zweigkränze: breit, schmal, wieder etwas breiter. Der unterste wächst erst aus dem Stamm.
+    const plan = []; for (let r = T + 2; r < R; r++) plan.push(r); for (let r = R; r > 1; r--) { plan.push(r, r - 1); if (r > 3) plan.push(r - 2); }
+    for (const q of plan) { b.fill([-q, q, i * UP, (i + 1) * UP, -q, q], (x, _, z) => Math.abs(x) + Math.abs(z) < q * 1.55 + 0.2, 'laub'); i++; }
+    b.box(-1, 1, i, i + 1, -1, 1, 'laub');
+    const why = yield* shape(s, b); if (why) return why;
+    tip(s, ['4589', '6141'], 'licht');
+    strew(s, rand, up * 3 + 3, 0.25, ['6141', '98138'], () => (rand() < 0.5 ? 'frucht' : 'licht')); // Kugeln
+    return;
+  }
+  const up = [3, 4, 5][n], R = [3.4, 4.6, 6.2][n], h = up * UP + R * 0.72, off = R * 0.42, turn = rand() * 6;
+  b.box(-T - 1, T + 1, 0, 1, -T, T, 'stamm').box(-T, T, 0, 1, -T - 1, T + 1, 'stamm').box(-T, T, 0, up, -T, T, 'stamm');
+  b.ball(0, h, 0, R, R * 0.85, R, 'laub'); for (let j = 0; j < 3; j++) { const w = turn + j * 2.1, r = R * 0.72; b.ball(Math.cos(w) * off, h + [0, 0.35, 0.6][j] * R, Math.sin(w) * off, r, r * 0.85, r, 'laub'); }
+  const why = yield* shape(s, b); if (why) return why;
+  if (rand() < 0.6) strew(s, rand, up * 3, 0.14, ['6141', '33291', '98138'], () => 'frucht');
+}
+
+/* ---------- Rakete ---------- */
+function* rakete(s, n) {
+  const b = new Body(), R = [2, 3, 4][n], H = [7, 11, 15][n], F = [3, 4, 6][n], out = [2, 3, 4][n];
+  const round = (r, i, role) => b.fill([-r, r, i * UP, (i + 1) * UP, -r, r], (x, _, z) => r < 2.5 || Math.abs(x) + Math.abs(z) < r * 2 - (r > 3 ? 1.6 : 0.6), role);
+  round(R - 1, 0, 'unten'); for (let i = 1; i < H; i++) round(R, i, i === F - 1 ? 'dach' : i === 1 || i === H - 2 ? 'rand' : 'wand'); // der Ring hält die Flossen
+  for (let i = 0; i < F; i++) { const o = Math.max(1, out - Math.floor((i * out) / F)), a = R, e = R + o; b.box(a, e, i, i + 1, -1, 1, 'dach').box(-e, -a, i, i + 1, -1, 1, 'dach').box(-1, 1, i, i + 1, a, e, 'dach').box(-1, 1, i, i + 1, -e, -a, 'dach'); }
+  for (const i of n ? [H - 4, H - 7] : [H - 4]) { if (i < F + 1) continue; for (const x of n === 2 ? [-1, 0] : [-1, 0]) { b.face(x, i, 'glas'); if (n === 2) b.face(x, i + 1, 'glas'); } }
+  let i = H; for (let r = R; r >= 1; r--) for (let k = 0; k < (r === 1 ? 1 : n === 2 && r < 4 ? 2 : n ? 1 + (r === 2 ? 1 : 0) : 1); k++) round(r, i++, 'dach');
+  const why = yield* shape(s, b); if (why) return why;
+  tip(s, ['4589', '3062', '6141'], 'rand');
+}
+
+/* ---------- Roboter ---------- */
+function* roboter(s, n, rand) {
+  const b = new Body(), W = [3, 4, 5][n], D = [1, 2, 2][n], LH = [2, 3, 4][n], BH = [3, 4, 5][n], lw = [2, 3, 3][n], t = LH + BH, f = D + 1;
+  for (const x of [-W, W - lw]) b.box(x, x + lw, 0, LH, -D, D, 'unten').box(x, x + lw, 0, 1, -f, D, 'rand');
+  b.box(-W, W, LH, t, -D, D, 'wand');
+  const a = 2, up = [2, 3, 3][n]; // Arme nach oben, so stehen sie von selbst
+  b.box(-W - a, W + a, t, t + 1, -D, D, 'wand').box(-W - a, -W, t + 1, t + 1 + up, -1, 1, 'rand').box(W, W + a, t + 1, t + 1 + up, -1, 1, 'rand');
+  for (const x of [-W - a, -W - 1, W, W + a - 1]) b.set(x, t + 1 + up, -1, 'dach');
+  const h = W - 1, hh = [2, 3, 3][n], q = t + 1;
+  b.box(-D, D, q, q + 1, -D, D, 'unten').box(-h, h, q + 1, q + 1 + hh, -D, D, 'wand');
+  // Gesicht und Knöpfe auf der Brust
+  const e = 2, eye = q + hh; b.face(-e, eye, 'auge').face(e - 1, eye, 'auge'); if (hh > 2) { for (let x = -e; x < e; x++) b.face(x, eye - 1, 'rand'); }
+  const mid = LH + BH - 2; b.face(-2, mid, 'licht').face(1, mid, 'licht').face(-1, mid, 'bremse').face(0, mid, 'bremse'); if (n) for (let x = -2; x < 2; x++) b.face(x, mid - 1, 'rand');
+  const why = yield* shape(s, b); if (why) return why;
+  for (const x of rand() < 0.5 ? [-h, h - 1] : [-1, 0]) if (s.extra(['3062'], x, s.top, 0, 'rand')) s.extra(['4589', '6141'], x, s.top + 3, 0, 'bremse'); else s.extra(['4589', '6141'], x, s.top, 0, 'bremse');
+}
+
+/* ---------- Hund, von der Seite, schaut nach -x ---------- */
+function* hund(s, n, rand) {
+  const q = [0.95, 1.3, 1.7][n], b = new Body(), p = (x, h) => [x * q, h * q], w = Math.max(2, Math.round(2 * q)), L = Math.max(2, Math.round(1.1 * q)), F = 'wand', spots = rand() < 0.6;
+  b.line(p(3.5, 5.2), p(9.5, 5), 2.1 * q, 1.9 * q, F);                    // Rumpf
+  b.line(p(3, 6), p(1.8, 8.6), 1.7 * q, 1.7 * q, F);                      // Hals
+  b.ball(1 * q, 9.6 * q, 0, 2.5 * q, 2.2 * q, Math.max(2.1, 2.3 * q), F, 3);   // Kopf
+  b.fill([-2.6 * q, 1, 7.6 * q, 9.3 * q, -w, w], (x, h, z) => x > -2.5 * q && h > 7.6 * q && h < 9.3 * q && Math.abs(z) < Math.max(1, 1.2 * q), 'rand');
+  b.line(p(10.6, 6), p(12.4, 9), 1, 0.9, F);                              // Rute
+  const leg = Math.ceil((4.6 * q) / UP);
+  for (const x of [Math.round(2.4 * q), Math.round(9.4 * q)]) for (const z of [-w, w - L]) b.box(x, x + L, 0, leg, z, z + L, F).box(x, x + L, 0, 1, z, z + L, 'rand');
+  const hi = Math.floor((10.2 * q) / UP);
+  // Schlappohren und Augen sind umgefärbte Außensteine, daran hält alles.
+  for (let i = hi - (n ? 1 : 0); i <= hi; i++) for (let x = Math.round(1.4 * q); x < Math.round(1.4 * q) + 2; x++) b.both(x, i, 'dach');
+  b.both(Math.round(-0.7 * q), hi, 'auge').spot(Math.floor((9 * q) / UP), (m) => { const x = Math.min(...m.map(([a]) => a)); return m.filter(([a, z]) => a === x && (z === 0 || z === -1)); }, 'auge');
+  if (spots) for (let i = leg; i < (8 * q) / UP; i++) b.spot(i, (m) => m.filter(([x]) => Math.abs(x - 7.5 * q) < (i % 2 ? 1.2 : 1.8) * q), 'dach');
+  const why = yield* shape(s, b); if (why) return why;
+}
+
+/* ---------- Katze, sitzt und schaut nach vorn ---------- */
+function* katze(s, n, rand) {
+  const q = [1, 1.35, 1.75][n], b = new Body(), F = 'wand', r = 2.9 * q, stripes = rand() < 0.6;
+  b.ball(0, 2.2 * q, 0.6 * q, r, 3.6 * q, 3.2 * q, F).ball(0, 5 * q, 0, 2.3 * q, 3 * q, 2.2 * q, F);
+  const head = 8.4 * q, hr = 3.1 * q; b.ball(0, head, -0.5 * q, hr, 2.3 * q, 2.5 * q, F, 3.5);
+  const pw = n ? 2 : 1, pz = -Math.round(3.2 * q); b.box(-pw - (n ? 1 : 0), 0, 0, 1, pz, 0, 'rand').box(0, pw + (n ? 1 : 0), 0, 1, pz, 0, 'rand');
+  // Schwanz liegt am Boden um die Seite
+  const tx = Math.ceil(r); b.box(tx - 1, tx + 1, 0, 1, pz + 1, Math.round(2.4 * q), F).box(tx - 1, tx + 1, 1, 2, pz + 1, pz + 3, 'dach');
+  const top = Math.ceil((head + 2.2 * q - 0.35) / UP), rows = b.rows, last = rows.length - 1;
+  const hi = Math.floor((head + 0.5 * q) / UP);
+  const at = Math.min(last, top);
+  // Ohren auf die oberste Kopflage
+  const ew = Math.max(...[...rows[last].keys()].map((k) => xz(k)[0] + 1)), wide = n ? 2 : 1;
+  for (const d of [-1, 1]) { const x0 = d < 0 ? -ew : ew - wide; b.box(x0, x0 + wide, last + 1, last + 2, -2, 0, F); if (n) b.box(d < 0 ? -ew : ew - 1, d < 0 ? 1 - ew : ew, last + 2, last + 3, -2, n > 1 ? 0 : -1, F); }
+  const e = n === 2 ? 2 : 1; b.face(-e - 1, hi, 'pupille').face(e, hi, 'pupille').face(-1, hi - 1, 'nase').face(0, hi - 1, 'nase');
+  for (let i = 1; i < Math.floor((5.5 * q) / UP); i++) for (let x = -1; x < 1; x++) b.face(x, i, 'rand'); // heller Bauch
+  if (stripes) for (let i = 2; i < at; i += 3) b.spot(i, (m) => m.filter(([, z]) => z > 0), 'dach');
+  return yield* shape(s, b);
+}
+
+/* ---------- Herz auf einem Sockel ---------- */
+function* herz(s, n) {
+  const b = new Body(), R = [4, 5, 6.8][n], d = n === 2 ? 2 : 1, h = R * 1.08 + UP;
+  b.box(-3, 3, 0, 1, -2, 2, 'unten').box(-1, 1, 1, 2, -d, d, 'wand');
+  b.fill([-R * 1.3, R * 1.3, UP, h + R * 1.4, -d, d], (x, y) => { const a = x / R, c = (y - h) / R; return (a * a + c * c - 1) ** 3 - a * a * c ** 3 <= 0; }, 'wand');
+  const why = yield* shape(s, b); if (why) return why;
+  for (const x of [-3, 2]) for (const z of [-2, 1]) s.extra(['33291', '6141'], x, 3, z, 'rand');
+}
+
+/* ---------- Motorrad, Räder aus Steinen, schaut nach -x ---------- */
+function* motorrad(s, n) {
+  const b = new Body(), R = [2.6, 3.2, 4.4][n], L = [15, 18, 24][n], W = Math.floor((2 * R) / UP + 0.49), x1 = Math.round(R), x2 = L - x1, g0 = x1 + Math.ceil(R) + 0, g1 = x2 - Math.ceil(R);
+  const t = n === 2 ? 2 : 1, tyre = (x) => b.disc(x, R, R, -1, 1, 'reifen').disc(x, R, R - [1.3, 1.3, 1.9][n], -1, 1, 'felge');
+  tyre(x1); tyre(x2);
+  b.box(g0, g1, 0, W, -1 - t, 1 + t, 'unten'); // Motor, trägt und steht selbst
+  for (let i = 2; i < W - 1; i += 2) for (let x = g0; x < g1; x++) for (const z of [-1 - t, t]) b.set(x, i, z, 'felge');
+  b.box(g0, g1 + 2, 1, 2, t, t + 1, 'felge'); // Auspuff
+  b.box(x1 + 1, L - 1, W, W + 1, -1, 1, 'wand').box(g0, g1, W, W + 1, -1 - t, 1 + t, 'wand');        // Rahmen und Schutzblech
+  b.box(x1 - 1, x1 + 1, W, W + 1, -1, 1, 'wand');
+  const seat = Math.round((g0 + g1) / 2) + 1, tank = x1 + 3;
+  b.box(tank, seat, W + 1, W + (n ? 3 : 2), -1, 1, 'wand'); if (n) b.box(tank, seat, W + 1, W + 2, -2, 2, 'wand');
+  b.box(seat, x2 + 1, W + 1, W + 2, -1, 1, 'sitz').box(x2 + 1, x2 + 2, W + 1, W + 2, -1, 1, 'bremse');
+  b.box(x1, x1 + 2, W + 1, W + 3, -1, 1, 'rand').box(x1 - 1, x1, W + 1, W + 2, -1, 1, 'licht');
+  const H = [3, 3, 4][n]; b.box(x1, x1 + 2, W + 3, W + 4, -H, H, 'reifen').box(x1, x1 + 1, W + 4, W + 5, -1, 1, 'glas');
+  return yield* shape(s, b);
+}
+export const FIGURES = { motorrad, blume, baum, rakete, roboter, hund, katze, herz };
