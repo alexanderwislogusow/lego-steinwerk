@@ -72,13 +72,70 @@ function home() {
 
 /* ---------- Steine eintragen ---------- */
 let paint = ANY;
-function parts() {
+/* Drei Bereiche: was da ist, von Hand zählen, Sets. Suche und Filter gelten für die ersten beiden. */
+let tab = null, find = '', art = '', tint = '';
+const opened = new Set(); // aufgeklappte Arten
+const plain = (t) => t.toLowerCase().replace(/(\d)\s*[x×*]\s*(?=\d)/g, '$1x');
+const WORDS = Object.fromEntries(PARTS.map((p) => [p.id, `${plain(`${p.name} ${p.group}`)} ${p.w}x${p.d} ${p.d}x${p.w} ${p.nr ?? ''}`]));
+function parts(to) {
+  tab = to ?? tab ?? (totalAll(store.stock) ? 'mine' : 'sets');
+  const sum = () => { const n = totalAll(store.stock); $('#sum').textContent = `${many(n, 'Teil', 'Teile')} eingetragen`; };
   page(`<div class="page"><div class="bar">${BACK}<h2>Meine Steine</h2></div>
-  <div class="paint"><p>Farbe wählen, dann zählen: <b id="pname"></b></p><div class="dots"><button class="dot any" data-c="${ANY}">Farbe egal</button>${Object.entries(COLORS).map(([c, [n, k]]) => `<button class="dot" data-c="${c}" style="--k:${k}" aria-label="${n}" title="${n}"></button>`).join('')}</div></div>
-  <div class="body"><div class="tools"><button class="flat" id="list">Liste einlesen</button><button class="flat" id="wipe">Alles löschen</button></div><form class="setbox" id="setform"><label for="setnr">Hast du ein Set? Gib die Nummer vom Karton oder der Anleitung ein.</label><div><input id="setnr" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="10698"><button class="flat">Suchen</button></div><p class="bad" id="seterr" role="alert"></p>${store.sets.length ? `<div class="mine">${store.sets.map((s, i) => `<button type="button" class="flat" data-set="${i}">${esc(s.nr)} ${esc(s.name)}</button>`).join('')}</div>` : ''}</form><div id="asks"></div>${GROUPS.map((g) => `<h3>${g}</h3><div class="grid">${PARTS.filter((p) => p.group === g).map((p) => `<div class="part" data-p="${p.id}"></div>`).join('')}</div>`).join('')}</div>
+  <div class="paint"><div class="seg tabs">${[['mine', 'Meine Teile'], ['count', 'Zählen'], ['sets', `Sets${store.sets.length ? ` (${store.sets.length})` : ''}`]].map(([k, t]) => `<button data-tab="${k}" aria-pressed="${k === tab}">${t}</button>`).join('')}</div>${tab === 'sets' ? '' : `<div class="sift"><input type="search" id="find" placeholder="Suchen" aria-label="Teil suchen, zum Beispiel 2x4 oder Fliese" autocomplete="off" spellcheck="false"><select id="art" aria-label="Art"></select>${tab === 'mine' ? '<select id="tint" aria-label="Farbe"></select>' : ''}</div>`}${tab === 'count' ? `<p>Farbe wählen, dann zählen: <b id="pname"></b></p><div class="dots"><button class="dot any" data-c="${ANY}">Farbe egal</button>${Object.entries(COLORS).map(([c, [n, k]]) => `<button class="dot" data-c="${c}" style="--k:${k}" aria-label="${n}" title="${n}"></button>`).join('')}</div>` : ''}</div>
+  <div class="body"></div>
   <div class="dock"><p id="sum"></p><button class="brick red" id="go">Modell entwerfen</button></div></div>`);
+  for (const b of all('[data-tab]')) b.onclick = () => { sound.click(); parts(b.dataset.tab); };
+  $('#go').onclick = () => { sound.click(); design(); };
+  sum(); ({ mine: mineTab, count: countTab, sets: setsTab })[tab](sum);
+}
+/** Suche und Filter verbinden. Ruft draw, sobald sich etwas ändert. */
+function sift(draw) {
+  const words = () => plain(find).split(/\s+/).filter(Boolean), f = $('#find'), a = $('#art'), t = $('#tint');
+  const go = () => { draw(); $('.body').scrollTop = 0; };
+  f.value = find; f.oninput = () => { find = f.value; go(); }; f.onkeydown = (e) => { if (e.key === 'Enter') f.blur(); };
+  a.onchange = () => { art = a.value; go(); }; if (t) t.onchange = () => { tint = t.value; go(); };
+  return (p) => (!art || p.group === art) && words().every((w) => WORDS[p.id].includes(w));
+}
+/** Was da ist, als kurze Zeilen mit allen Farben. */
+function mineTab(sum) {
+  const sumOf = (p) => (tint ? store.stock[p.id]?.[tint] ?? 0 : total(store.stock, p.id));
+  const fits = sift(() => draw()), seen = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { seen.unobserve(e.target); e.target.src = pic(e.target.dataset.p, e.target.dataset.c); } }, { root: $('.body'), rootMargin: '300px' });
+  leave = () => seen.disconnect();
+  const options = () => {
+    const g = {}, c = {}; for (const [id, s] of Object.entries(store.stock)) for (const [k, n] of Object.entries(s)) { c[k] = (c[k] ?? 0) + n; g[PART[id].group] = (g[PART[id].group] ?? 0) + n; }
+    if (!g[art]) art = ''; if (!c[tint]) tint = '';
+    $('#art').innerHTML = `<option value="">Alle Arten</option>${GROUPS.filter((x) => g[x]).map((x) => `<option value="${x}">${x} (${g[x]})</option>`).join('')}`; $('#art').value = art;
+    $('#tint').innerHTML = `<option value="">Alle Farben</option>${[...Object.keys(COLORS), ANY].filter((x) => c[x]).map((x) => `<option value="${x}">${colorName(x)} (${c[x]})</option>`).join('')}`; $('#tint').value = tint;
+  };
+  const row = (p) => {
+    const s = Object.entries(store.stock[p.id]).sort((a, b) => b[1] - a[1]), list = tint ? s.filter(([c]) => c === tint) : s, few = list.length > 7 ? list.slice(0, 6) : list;
+    return `<li><button data-p="${p.id}"><img alt="" data-p="${p.id}" data-c="${tint && tint !== ANY ? tint : s.find(([c]) => c !== ANY)?.[0] ?? 'hellgrau'}"><span>${p.name}<small>${few.map(([c, n]) => `<i${c === ANY ? ' class="any"' : ` style="--k:${COLORS[c][1]}"`} role="img" aria-label="${colorName(c)}"></i>${n}`).map((x) => `<em>${x}</em>`).join('')}${few.length < list.length ? `<em>+${list.length - few.length} Farben</em>` : ''}</small></span><b>${sumOf(p)}</b></button></li>`;
+  };
+  const draw = () => {
+    seen.disconnect(); options(); sum();
+    const have = PARTS.filter((p) => fits(p) && sumOf(p)), n = have.reduce((a, p) => a + sumOf(p), 0), sumAll = totalAll(store.stock);
+    if (n !== sumAll) $('#sum').textContent = `${n} von ${many(sumAll, 'Teil', 'Teilen')}`;
+    const wide = !find.trim() && !art && !tint; // ohne Filter erst nur die Arten zeigen
+    const ask = store.open.length && wide ? `<button class="flat hint" id="ask">${many(store.open.length, 'Teil vom Foto ist', 'Teile vom Foto sind')} noch unklar. Jetzt klären</button>` : '';
+    const group = ([g, l]) => {
+      const on = !wide || opened.has(g), k = l.reduce((a, p) => a + sumOf(p), 0), top = l.reduce((a, p) => (sumOf(p) > sumOf(a) ? p : a)), c = Object.entries(store.stock[top.id]).filter(([x]) => x !== ANY).sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'hellgrau';
+      return `<section>${wide ? `<h3 class="fold"><button data-g="${g}" aria-expanded="${on}"><img alt="" data-p="${top.id}" data-c="${c}"><span>${g}<small>${many(l.length, 'Sorte', 'Sorten')}</small></span><b>${k}</b><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg></button></h3>` : `<h3>${g} <span>${k}</span></h3>`}${on ? `<ul class="lots own">${l.map(row).join('')}</ul>` : ''}</section>`;
+    };
+    $('.body').innerHTML = ask + (have.length ? GROUPS.map((g) => [g, have.filter((p) => p.group === g)]).filter(([, l]) => l.length).map(group).join('')
+      : sumAll ? '<div class="empty"><p>Davon hast du nichts eingetragen.</p><button class="flat" id="more">In allen Teilen suchen</button></div>' : '<div class="empty"><p>Hier ist noch nichts. Am schnellsten geht es mit der Nummer eines Sets.</p><button class="flat" id="more">Set eintragen</button></div>');
+    const m = $('#more'), q = $('#ask'); if (m) m.onclick = () => { sound.click(); parts(sumAll ? 'count' : 'sets'); }; if (q) q.onclick = () => { sound.click(); art = find = ''; parts('count'); };
+    for (const i of all('.own img, .fold img')) seen.observe(i);
+  };
+  const keepPlace = () => { const y = $('.body').scrollTop; draw(); $('.body').scrollTop = y; };
+  $('.body').onclick = (e) => { const b = e.target.closest('.own button'); if (b) { sound.click(); detail(b.dataset.p, keepPlace); }
+    const g = e.target.closest('.fold button')?.dataset.g; if (g) { sound.click(); if (!opened.delete(g)) opened.add(g); keepPlace(); $(`[data-g="${g}"]`).focus({ preventScroll: true }); } };
+  draw();
+}
+/** Alle Teile, um sie von Hand zu zählen. */
+function countTab(sum) {
+  $('.body').innerHTML = `<div id="asks"></div>${GROUPS.map((g) => `<section><h3>${g}</h3><div class="grid">${PARTS.filter((p) => p.group === g).map((p) => `<div class="part" data-p="${p.id}"></div>`).join('')}</div></section>`).join('')}<div class="empty" id="nix" hidden><p>Dieses Teil kenne ich nicht.</p></div>`;
+  $('#art').innerHTML = `<option value="">Alle Arten</option>${GROUPS.map((x) => `<option>${x}</option>`).join('')}`; $('#art').value = art;
   const color = () => { for (const b of all('.dot')) b.setAttribute('aria-pressed', b.dataset.c === paint); $('#pname').textContent = colorName(paint); };
-  const sum = () => { const n = totalAll(store.stock); $('#sum').textContent = `${many(n, 'Teil', 'Teile')} eingetragen`; $('#wipe').disabled = !n && !store.sets.length && !store.open.length; };
   const one = (el) => {
     const p = PART[el.dataset.p], s = store.stock[p.id] ?? {}, n = total(store.stock, p.id), here = s[paint] ?? 0;
     el.classList.toggle('none', !n);
@@ -90,6 +147,8 @@ function parts() {
   for (const el of all('.part')) { el.style.minHeight = '150px'; seen.observe(el); }
   leave = () => seen.disconnect();
   const redraw = (id) => { for (const el of all('.part[data-on]')) if (!id || el.dataset.p === id) one(el); sum(); };
+  const draw = () => { for (const el of all('.part')) el.hidden = !fits(PART[el.dataset.p]); for (const x of all('.body section')) x.hidden = !$('.part:not([hidden])', x); $('#nix').hidden = !!$('.part:not([hidden])'); $('#asks').hidden = !!(find || art); };
+  const fits = sift(draw);
   $('.body').onclick = (e) => {
     const b = e.target.closest('button'), el = e.target.closest('.part');
     if (!b || !el) return;
@@ -98,12 +157,17 @@ function parts() {
     const d = b.dataset.d; redraw(el.dataset.p); $(`[data-d="${d}"]`, el).focus({ preventScroll: true });
   };
   for (const b of all('.dot')) b.onclick = () => { sound.click(); paint = b.dataset.c; color(); redraw(); };
-  $('#go').onclick = () => { sound.click(); design(); };
+  color(); asks(redraw); draw();
+}
+function setsTab() {
+  $('.body').innerHTML = `<form class="setbox" id="setform"><label for="setnr">Hast du ein Set? Gib die Nummer vom Karton oder der Anleitung ein.</label><div><input id="setnr" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="10698"><button class="flat">Suchen</button></div><p class="bad" id="seterr" role="alert"></p></form>
+  ${store.sets.length ? `<h3>Eingetragene Sets <span>${store.sets.length}</span></h3><ul class="lots own">${store.sets.map((s, i) => [s, i]).reverse().map(([s, i]) => `<li><button data-set="${i}"><span>${esc(s.name)}<small>${esc(s.nr)}, ${s.year}</small></span><b>${known(s)}</b></button></li>`).join('')}</ul>` : ''}
+  <div class="tools"><button class="flat" id="list">Liste einlesen</button><button class="flat" id="wipe" ${totalAll(store.stock) || store.sets.length || store.open.length ? '' : 'disabled'}>Alles löschen</button></div>`;
   $('#list').onclick = () => { sound.click(); lists(); };
   $('#wipe').onclick = () => {
     sound.click();
     dialog(`<h3>Alle Steine löschen?</h3><p>${many(totalAll(store.stock), 'Teil wird', 'Teile werden')} gelöscht${store.sets.length ? `, auch ${store.sets.length === 1 ? 'dein Set' : `deine ${store.sets.length} Sets`}` : ''}. Gemerkte Modelle bleiben. Das lässt sich nicht rückgängig machen.</p><div class="row"><button class="flat danger" id="sure">Alles löschen</button><button class="flat close">Behalten</button></div>`);
-    $('#sure', sheet).onclick = () => { store.stock = {}; store.sets = []; store.open = []; keep(); sheet.close(); sound.click(); parts(); toast('Alle Steine sind gelöscht.'); };
+    $('#sure', sheet).onclick = () => { store.stock = {}; store.sets = []; store.open = []; find = art = tint = ''; keep(); sheet.close(); sound.click(); parts('sets'); toast('Alle Steine sind gelöscht.'); };
   };
   for (const b of all('[data-set]')) b.onclick = (e) => { e.stopPropagation(); sound.click(); setPage(store.sets[+b.dataset.set], true); };
   let busy = false;
@@ -117,14 +181,13 @@ function parts() {
       if (s) setPage(s); else err.textContent = `Die Nummer ${nr} kenne ich nicht. Schau noch einmal auf den Karton oder vorne auf die Anleitung.`;
     } catch { if (form.isConnected) err.textContent = 'Die Setlisten lassen sich gerade nicht öffnen. Versuch es noch einmal.'; } finally { busy = false; }
   };
-  color(); sum(); asks(redraw);
 }
 /** Ein Set ansehen: vor dem Übernehmen fehlende Teile abziehen, danach wieder entfernen. */
 function setPage(s, mine = false) {
   const n = known(s), have = s.lots.map((l) => l[2]), twice = !mine && store.sets.some((x) => x.nr === s.nr);
   page(`<div class="page"><div class="bar">${BACK}<h2>Set ${esc(s.nr)}</h2></div><div class="body"><div class="setinfo"><h3>${esc(s.name)}</h3><p>${s.year}, ${many(s.count, 'Teil', 'Teile')} laut Liste. ${mine ? `${many(n, 'Teil', 'Teile')} davon hast du übernommen.` : !n ? 'Davon kenne ich leider noch keins.' : n >= s.count ? 'Ich kenne sie alle.' : `Davon kenne ich ${n}.`}</p>${!mine && s.rest?.length ? `<p>Nicht dabei sind: ${s.rest.map(([g, k]) => `${g} (${k})`).join(', ')}.</p>` : ''}${twice ? '<p><b>Dieses Set hast du schon eingetragen.</b> Übernimm es nur, wenn du es noch einmal hast.</p>' : ''}${!mine && n ? '<p>Fehlt etwas? Dann zieh es hier ab.</p>' : ''}</div>
   <ul class="lots">${s.lots.map(([id, c, k], i) => `<li data-i="${i}"><img loading="lazy" alt=""><span>${PART[id].name}<small>${colorName(c)}</small></span>${mine ? `<b>${k}</b>` : `<button data-d="-1" aria-label="Eins weniger">−</button><b></b><button data-d="1" aria-label="Eins mehr">+</button>`}</li>`).join('')}</ul></div>
-  <div class="dock"><p id="sum"></p>${mine ? '<button class="flat" id="del">Set entfernen</button>' : `<button class="brick red" id="take" ${n ? '' : 'disabled'}>Übernehmen</button>`}</div></div>`, parts);
+  <div class="dock"><p id="sum"></p>${mine ? '<button class="flat" id="del">Set entfernen</button>' : `<button class="brick red" id="take" ${n ? '' : 'disabled'}>Übernehmen</button>`}</div></div>`, () => parts());
   const seen = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { seen.unobserve(e.target); const [id, c] = s.lots[e.target.dataset.i]; $('img', e.target).src = pic(id, c); } }, { root: $('.body'), rootMargin: '300px' });
   for (const li of all('.lots li')) seen.observe(li);
   leave = () => seen.disconnect();
@@ -157,12 +220,18 @@ function detail(id, done) {
   const p = PART[id];
   const draw = () => {
     const s = store.stock[id] ?? {}, known = store.weight[id] ?? p.g;
+    const y = sheet.open ? sheet.scrollTop : 0;
     dialog(`<img class="big" src="${pic(id, Object.keys(s).find((c) => c !== ANY) ?? 'hellgrau')}" alt=""><h3>${p.name}</h3>${p.nr ? `<p>Innen im Teil steht oft die Nummer ${p.nr}.</p>` : ''}
-    <ul class="cnt">${Object.entries(s).map(([c, n]) => `<li><i style="--k:${COLORS[c]?.[1] ?? '#fff'}"></i><span>${colorName(c)}</span><input type="number" min="0" max="9999" inputmode="numeric" value="${n}" data-c="${c}" aria-label="Anzahl ${colorName(c)}"></li>`).join('') || '<li>Davon ist noch nichts eingetragen.</li>'}</ul>
+    <ul class="cnt">${Object.entries(s).map(([c, n]) => `<li><i style="--k:${COLORS[c]?.[1] ?? '#fff'}"></i><span>${colorName(c)}</span><button data-c="${c}" data-d="-1" aria-label="${colorName(c)}: eins weniger">−</button><input type="number" min="0" max="9999" inputmode="numeric" value="${n}" data-c="${c}" aria-label="Anzahl ${colorName(c)}"><button data-c="${c}" data-d="1" aria-label="${colorName(c)}: eins mehr">+</button></li>`).join('') || '<li>Davon ist noch nichts eingetragen.</li>'}</ul>
+    <div class="scale"><label for="wcol">Farbe zum Dazuzählen</label><select id="wcol">${[ANY, ...Object.keys(COLORS)].map((c) => `<option value="${c}" ${c === paint ? 'selected' : ''}>${colorName(c)}</option>`).join('')}</select><span></span><button class="flat" id="plus1">1 dazu</button></div>
     <h3>Mit der Waage zählen</h3><p>${known ? `Ein Stück wiegt etwa ${String(known).replace('.', ',')} g. Genauer wird es, wenn du einmal 20 Stück wiegst.` : 'Wiege zuerst 20 Stück, damit ich das Gewicht kenne.'}</p>
     <div class="scale"><label for="w20">20 Stück wiegen (g)</label><input id="w20" type="number" min="0" step="any" inputmode="decimal"><label for="wall">Alle zusammen wiegen (g)</label><input id="wall" type="number" min="0" step="any" inputmode="decimal"></div><p id="res" role="status" style="margin-top:8px"></p>
     <div class="row"><button class="flat" id="wok" disabled>Übernehmen</button><button class="flat close">Fertig</button></div>`);
     for (const i of all('.cnt input', sheet)) i.onchange = () => { change(store.stock, id, i.dataset.c, (parseInt(i.value, 10) || 0) - (store.stock[id]?.[i.dataset.c] ?? 0)); keep(); done(id); };
+    sheet.scrollTop = y;
+    for (const b of all('.cnt button', sheet)) b.onclick = () => { const { c, d } = b.dataset; change(store.stock, id, c, +d); keep(); done(id); +d > 0 ? sound.snap() : sound.click(); draw(); $(`.cnt button[data-c="${c}"][data-d="${d}"]`, sheet)?.focus({ preventScroll: true }); };
+    $('#wcol', sheet).onchange = (e) => { paint = e.target.value; calc(); done(id); };
+    $('#plus1', sheet).onclick = () => { change(store.stock, id, paint, 1); keep(); done(id); sound.snap(); draw(); };
     let n = 0, each = known;
     const calc = () => { const a = parseFloat($('#w20', sheet).value), b = parseFloat($('#wall', sheet).value); each = a > 0 ? a / 20 : known; n = each && b > 0 ? Math.min(9999, Math.round(b / each)) : 0; $('#res', sheet).textContent = n ? `Das sind ungefähr ${n} Stück (${colorName(paint)}).` : ''; $('#wok', sheet).disabled = !n; };
     $('#w20', sheet).oninput = $('#wall', sheet).oninput = calc;
@@ -176,7 +245,7 @@ function lists() {
   $('#add', sheet).onclick = () => {
     const { items, bad } = readList($('#txt', sheet).value);
     if (bad.length || !items.length) { $('#err', sheet).textContent = bad.length ? `Diese Zeilen verstehe ich nicht: ${bad.slice(0, 3).join(' / ')}. Es wurde nichts übernommen.` : 'Hier steht noch keine Liste.'; return; }
-    take(items); keep(); sound.hooray(); parts(); toast(`${many(items.reduce((a, i) => a + i.n, 0), 'Teil', 'Teile')} dazugezählt.`);
+    take(items); keep(); sound.hooray(); parts('mine'); toast(`${many(items.reduce((a, i) => a + i.n, 0), 'Teil', 'Teile')} dazugezählt.`);
   };
   $('#copy', sheet).onclick = async () => { const t = writeList(store.stock, store.open); try { await navigator.clipboard.writeText(t); toast('Kopiert. Heb den Text gut auf, er ist deine Sicherung.'); } catch { $('#txt', sheet).value = t; $('#txt', sheet).select(); toast('Markiere den Text und kopiere ihn.'); } };
 }
