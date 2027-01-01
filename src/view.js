@@ -93,6 +93,25 @@ function mesh(a, plain = false) {
   if (!plain) m.add(new T.LineSegments(edge(a.p), dark(a.c) ? pale : ink));
   return m;
 }
+/** Viele Teile auf einmal: gleiche Teile in gleicher Farbe als ein einziger Zeichenauftrag. */
+function crowd(pieces) {
+  const lots = new Map(), one = new T.Object3D();
+  for (const a of pieces) { const k = a.p + '|' + a.c; if (!lots.has(k)) lots.set(k, []); lots.get(k).push(a); }
+  return [...lots.values()].map((l) => {
+    const m = new T.InstancedMesh(geo(l[0].p), mat(l[0].c), l.length);
+    l.forEach((a, i) => { const [w, d] = size(a.p, a.r); one.position.set(a.x + w / 2, a.y * U, a.z + d / 2); one.rotation.y = -a.r * Math.PI / 2; one.updateMatrix(); m.setMatrixAt(i, one.matrix); });
+    m.castShadow = !isClear(l[0].c); m.receiveShadow = true; m.frustumCulled = false;
+    return m;
+  });
+}
+/** Die Kanten vieler Teile als höchstens zwei Linienzüge, hell auf dunklen und dunkel auf hellen Steinen. */
+function outlines(pieces) {
+  return [[ink, pieces.filter((a) => !dark(a.c))], [pale, pieces.filter((a) => dark(a.c))]].filter(([, l]) => l.length).map(([stuff, l]) => {
+    const src = l.map((a) => edge(a.p).attributes.position), out = new Float32Array(src.reduce((n, p) => n + p.count * 3, 0)); let o = 0;
+    l.forEach((a, i) => { const [w, d] = size(a.p, a.r), t = -a.r * Math.PI / 2, c = Math.cos(t), s = Math.sin(t), p = src[i]; for (let j = 0; j < p.count; j++) { const x = p.getX(j), z = p.getZ(j); out[o++] = a.x + w / 2 + x * c + z * s; out[o++] = a.y * U + p.getY(j); out[o++] = a.z + d / 2 - x * s + z * c; } });
+    return new T.LineSegments(new T.BufferGeometry().setAttribute('position', new T.BufferAttribute(out, 3)), stuff);
+  });
+}
 function lights(scene, r) {
   const g = new T.PMREMGenerator(r), room = new RoomEnvironment();
   scene.environment = g.fromScene(room, 0.03).texture; scene.environmentIntensity = 0.45; g.dispose();
@@ -120,7 +139,8 @@ export function show(el, pieces, { spin = false, still = false, lift = 0, plate 
   ctl.enablePan = false; ctl.enableDamping = true; ctl.maxPolarAngle = plate ? 1.5 : 1.62; ctl.autoRotateSpeed = low ? 0.5 : 1.1;
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   ctl.autoRotate = spin && !calm; ctl.addEventListener('start', () => (ctl.autoRotate = false));
-  let all = [], fresh = [], t0 = 0, radius = 5;
+  const past = new T.Group(); scene.add(past);
+  let all = [], fresh = [], t0 = 0, radius = 5, placed = false;
   // Gezeichnet wird nur, wenn sich etwas ändert. Das schont Akku und schwache Geräte.
   let dirty = true, last = 0, slow = 0, turned = 0;
   const redraw = () => (dirty = r.shadowMap.needsUpdate = true);
@@ -130,14 +150,14 @@ export function show(el, pieces, { spin = false, still = false, lift = 0, plate 
     const w = el.clientWidth, h = el.clientHeight; if (!w || !h) return;
     r.setSize(w, h); cam.aspect = w / h;
     const f = Math.tan((cam.fov * Math.PI) / 360) * Math.min(1, cam.aspect), dist = (radius / f) * (still ? 1.08 : cam.aspect < 1 ? 1 : 1.28) * zoom;
-    const dir = cam.position.clone().sub(ctl.target); if (dir.length() < 0.1) dir.set(-0.62, low ? 0.36 : plate ? 0.46 : 0.55, -1);
-    cam.position.copy(ctl.target).add(dir.setLength(dist)); ctl.minDistance = dist * 0.3; ctl.maxDistance = dist * 1.7;
+    const dir = cam.position.clone().sub(ctl.target); if (!placed) dir.set(-0.62, low ? 0.36 : plate ? 0.46 : 0.55, -1);
+    placed = true; cam.position.copy(ctl.target).add(dir.setLength(dist)); ctl.minDistance = dist * 0.3; ctl.maxDistance = dist * 1.7;
     if (scene.fog) { scene.fog.near = dist + radius; scene.fog.far = dist + radius + 60; }
     if (lift) cam.setViewOffset(w, h, 0, h * lift, w, h);
     cam.updateProjectionMatrix(); redraw();
   }
   function set(p) {
-    body.clear(); pieces = p; all = p.map((a) => mesh(a, plate)); body.add(...all);
+    body.clear(); pieces = p; if (plate) { all = []; body.add(...crowd(p)); } else { all = p.map((a) => mesh(a)); body.add(...all); }
     const box = new T.Box3().setFromObject(body), s = box.getBoundingSphere(new T.Sphere());
     radius = s.radius; const old = ctl.target.clone(); ctl.target.copy(s.center); if (cam.position.lengthSq()) cam.position.add(s.center.clone().sub(old));
     floor.position.y = box.min.y;
@@ -187,7 +207,11 @@ export function show(el, pieces, { spin = false, still = false, lift = 0, plate 
     /** Zeigt alles bis zu diesem Schritt, neue Teile mit rotem Rand. */
     step(steps, n, drop = true) {
       all.forEach((m) => { m.visible = false; m.children.length = 1; if (m.userData.y !== undefined) m.position.y = m.userData.y; });
-      steps.slice(0, n).flat().forEach((i) => (all[i].visible = true));
+      const old = steps.slice(0, n).flat();
+      for (const o of past.children) { if (o.isInstancedMesh) o.dispose(); else o.geometry.dispose(); }
+      past.clear();
+      if (old.length < 60) old.forEach((i) => (all[i].visible = true));
+      else past.add(...crowd(old.map((i) => pieces[i])), ...outlines(old.map((i) => pieces[i])));
       fresh = steps[n].map((i) => all[i]);
       for (const m of fresh) { m.visible = true; m.userData.y = m.position.y; const P = PART[pieces[all.indexOf(m)].p], l = new T.Mesh(m.geometry, hot), H = P.h * U; l.scale.set(1 + 0.14 / P.w, 1 + 0.14 / H, 1 + 0.14 / P.d); l.position.y = -0.07; m.add(l); }
       t0 = drop ? performance.now() : -1e6; redraw();

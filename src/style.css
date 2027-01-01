@@ -63,3 +63,7 @@ input[type=number],textarea{border:var(--line);border-radius:5px;min-height:48px
 @media(max-width:480px){.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 12px}.part .top{grid-template-columns:1fr}.part b{min-height:2.3em}.seg button{font-size:15px;padding-inline:6px}.hud .head{flex-wrap:wrap}}
 @media(max-height:560px){.home .logo{font-size:34px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+.box-villa{--k:#b85a00;--k2:#854000}.box-burg{--k:#535f66;--k2:#373f44}.box-lkw{--k:#a3123f;--k2:#740a2b}.box-schiff{--k:#08717c;--k2:#054d55}.box-flugzeug{--k:#2c4fa8;--k2:#1b3474}.box-dino{--k:#4d7410;--k2:#344f08}
+.pick{grid-template-columns:repeat(5,minmax(0,1fr))}.pick b{font-size:21px}.pick i{left:0;top:0;font-size:16px;padding:5px 8px;border-radius:4px 0 4px 0;box-shadow:none}.pick i small{display:inline;margin-left:4px!important}.pick i[hidden]{display:none}
+@media(max-width:760px){.pick{grid-template-columns:repeat(2,minmax(0,1fr))}}
