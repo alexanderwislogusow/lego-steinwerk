@@ -101,7 +101,7 @@ export function show(el, pieces, { spin = false, still = false, lift = 0, plate 
   if (!canShow()) { el.innerHTML = '<p class="no3d">Dieses Gerät kann leider kein 3D anzeigen.</p>'; return { step() {}, mark() {}, dispose() {}, set() {} }; }
   const r = new T.WebGLRenderer({ antialias: true, alpha: true });
   r.setPixelRatio(Math.min(devicePixelRatio, 2));
-  r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap;
+  r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap; r.shadowMap.autoUpdate = false;
   el.append(r.domElement);
   const scene = new T.Scene(), cam = new T.PerspectiveCamera(30, 1, 0.5, 400), ctl = new OrbitControls(cam, r.domElement);
   const sun = lights(scene, r), body = new T.Group(); scene.add(body);
@@ -112,6 +112,10 @@ export function show(el, pieces, { spin = false, still = false, lift = 0, plate 
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   ctl.autoRotate = spin && !calm; ctl.addEventListener('start', () => (ctl.autoRotate = false));
   let all = [], fresh = [], t0 = 0, radius = 5;
+  // Gezeichnet wird nur, wenn sich etwas ändert. Das schont Akku und schwache Geräte.
+  let dirty = true, last = 0, slow = 0, turned = 0;
+  const redraw = () => (dirty = r.shadowMap.needsUpdate = true);
+  ctl.addEventListener('change', () => (dirty = true)); r.domElement.addEventListener('webglcontextrestored', redraw);
   const base = new T.Group(); scene.add(base);
   function frame() {
     const w = el.clientWidth, h = el.clientHeight; if (!w || !h) return;
@@ -121,7 +125,7 @@ export function show(el, pieces, { spin = false, still = false, lift = 0, plate 
     cam.position.copy(ctl.target).add(dir.setLength(dist)); ctl.minDistance = dist * 0.3; ctl.maxDistance = dist * 1.7;
     if (scene.fog) { scene.fog.near = dist + radius; scene.fog.far = dist + radius + 60; }
     if (lift) cam.setViewOffset(w, h, 0, h * lift, w, h);
-    cam.updateProjectionMatrix();
+    cam.updateProjectionMatrix(); redraw();
   }
   function set(p) {
     body.clear(); pieces = p; all = p.map((a) => mesh(a, plate)); body.add(...all);
@@ -152,9 +156,20 @@ export function show(el, pieces, { spin = false, still = false, lift = 0, plate 
   set(pieces);
   const ease = (x) => 1 - (1 - x) ** 3;
   function tick(now) {
-    ctl.update();
-    fresh.forEach((m, i) => { const k = calm ? 1 : Math.min(1, Math.max(0, (now - t0 - i * 90) / 420)); m.position.y = m.userData.y + (1 - ease(k)) * 3.2; m.visible = k > 0; });
-    r.render(scene, cam);
+    const gap = now - last;
+    if (ctl.autoRotate) {
+      if (gap < 30) return; // 30 Bilder je Sekunde reichen zum Drehen
+      if (last) { turned += Math.min(gap, 2000); slow = gap > 70 ? slow + 1 : 0; }
+      if (slow > 5) { slow = 0; if (r.getPixelRatio() > 1) { r.setPixelRatio(1); redraw(); } else ctl.autoRotate = false; }
+      if (turned > 25000) ctl.autoRotate = false;
+    }
+    ctl.dampingFactor = 1 - 0.95 ** Math.max(1, Math.min(gap, 1000) / 16.7); // nach Zeit, nicht je Bild
+    last = now; ctl.update(Math.min(gap, 100) / 1000);
+    const falling = now - t0 < fresh.length * 90 + 600;
+    if (falling || dirty) fresh.forEach((m, i) => { const k = calm ? 1 : Math.min(1, Math.max(0, (now - t0 - i * 90) / 420)); m.position.y = m.userData.y + (1 - ease(k)) * 3.2; m.visible = k > 0; });
+    if (falling) redraw();
+    if (!dirty) return;
+    dirty = false; r.render(scene, cam);
   }
   const ro = new ResizeObserver(frame); ro.observe(el);
   if (!still) r.setAnimationLoop(tick);
@@ -166,11 +181,11 @@ export function show(el, pieces, { spin = false, still = false, lift = 0, plate 
       steps.slice(0, n).flat().forEach((i) => (all[i].visible = true));
       fresh = steps[n].map((i) => all[i]);
       for (const m of fresh) { m.visible = true; m.userData.y = m.position.y; const P = PART[pieces[all.indexOf(m)].p], l = new T.Mesh(m.geometry, hot), H = P.h * U; l.scale.set(1 + 0.14 / P.w, 1 + 0.14 / H, 1 + 0.14 / P.d); l.position.y = -0.07; m.add(l); }
-      t0 = drop ? performance.now() : -1e6;
+      t0 = drop ? performance.now() : -1e6; redraw();
     },
     /** Lässt einzelne Teile hüpfen. */
-    mark(list) { for (const m of fresh) if (m.userData.y !== undefined) { m.position.y = m.userData.y; m.visible = true; } fresh = list.map((i) => all[i]); fresh.forEach((m) => (m.userData.y ??= m.position.y)); t0 = performance.now(); },
-    picture() { ctl.update(); r.render(scene, cam); return r.domElement.toDataURL('image/png'); },
+    mark(list) { for (const m of fresh) if (m.userData.y !== undefined) { m.position.y = m.userData.y; m.visible = true; } fresh = list.map((i) => all[i]); fresh.forEach((m) => (m.userData.y ??= m.position.y)); t0 = performance.now(); redraw(); },
+    picture() { ctl.update(); r.shadowMap.needsUpdate = true; r.render(scene, cam); return r.domElement.toDataURL('image/png'); },
     dispose() { r.setAnimationLoop(null); ro.disconnect(); ctl.dispose(); r.dispose(); r.forceContextLoss(); r.domElement.remove(); }
   };
 }
