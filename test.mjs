@@ -68,6 +68,30 @@ for (const [kind, test] of [['flugzeug', (P) => P.full], ['turm', (P) => P.shape
   // Die gewünschte Farbe muss auch im Modell vorherrschen.
   for (const kind of KINDS) { let m; for (let i = 1; !m && i < 15; i++) m = attempt({ kind, size: 1, stock: {}, free: true, color: 'lila', seed: i * 31 }); const n = m?.pieces.filter((a) => a.c === 'lila').length ?? 0; if (n < m?.pieces.length * 0.08) fail('Farbe', kind, n, m?.pieces.length); }
 }
+/* Kopier-Weg: Antworten einer KI lesen und bauen */
+{
+  const { readIdea, order } = await import('./src/idea.js');
+  const IDEAS = {
+    einhorn: 'Hier ist es:\n```\nname Einhorn\nquader gruen x=3-20 y=0-1 z=7-17\nquader weiss x=5-8 y=1-8 z=8-11\nquader weiss x=5-8 y=1-8 z=13-16\nquader weiss x=14-17 y=1-8 z=8-11\nquader weiss x=14-17 y=1-8 z=13-16\nkugel weiss x=11 y=10 z=12 rx=7 ry=4 rz=4\nkugel weiss x=17 y=14 z=12 rx=3 ry=5 rz=3\nkugel weiss x=20 y=18 z=12 rx=4 ry=3 rz=3\nzylinder gelb x=19 z=12 y=20-25 r=1.5-0.5\npunkt schwarz x=21 y=19 z=9\n```\nViel Spaß!',
+    hubschrauber: 'quader dunkelgrau x=8-20 y=0-1 z=6-8\nquader dunkelgrau x=8-20 y=0-1 z=16-18\nquader dunkelgrau x=11-13 y=1-4 z=6-18\nquader dunkelgrau x=16-18 y=1-4 z=6-18\nkugel rot x=15 y=8 z=12 rx=7 ry=5 rz=5\nquader rot x=0-10 y=8-10 z=11-13\nquader dunkelgrau x=14-16 y=12-15 z=11-13\nquader schwarz x=3-27 y=15-16 z=11-13\nquader schwarz x=14-16 y=15-16 z=2-22',
+    traktor: '* rolle schwarz x=6 y=6 z=2-5 r=6\n* rolle schwarz x=6 y=6 z=15-18 r=6\n* rolle schwarz x=19 y=4 z=3-6 r=4\n* rolle schwarz x=19 y=4 z=14-17 r=4\n* quader dunkelgrau x=4-21 y=4-7 z=5-15\n* quader grün x=10–23 y=7–12 z=6–14'
+  };
+  const parts = (t) => readIdea(t).parts;
+  if (readIdea(IDEAS.einhorn).name !== 'Einhorn' || parts(IDEAS.einhorn).length !== 10 || parts(IDEAS.traktor).at(-1).c !== 'gruen') fail('Idee lesen');
+  if (parts(order('Hund')).length || parts(order('Hund', stocks.kiste)).length || parts(order('Hund') + '\n' + IDEAS.einhorn).length !== 10 || parts('Das kann ich leider nicht.').length) fail('Auftrag in der Antwort');
+  for (const [k, t] of Object.entries(IDEAS)) for (const size of [0, 1, 2]) for (const free of [true, false]) {
+    const stock = free ? {} : stocks.kiste; let ok = 0;
+    for (let seed = 1; seed < 4; seed++) { const m = attempt({ kind: 'idee', idea: parts(t), size, stock, free, seed: seed * 77 }); if (!m) continue; ok++; if (m.kept < 0.7) fail('Idee verliert zu viel', k, size, m.kept); for (const e of check(m.pieces, free ? null : stock)) fail('Idee', k, e); if (steps(m.pieces).flat().length !== m.pieces.length) fail('Idee Schritte'); }
+    if (free && !ok) fail('Idee geht nicht', k, size);
+  }
+  // Auch Unsinn darf nicht abstürzen, und was entsteht, muss halten.
+  let r = 7; const rnd = (n) => (r = (r * 48271) % 2147483647) % n;
+  for (let i = 0; i < 60; i++) {
+    const l = Array.from({ length: 1 + rnd(9) }, () => { const v = () => rnd(30) - 3, c = ['rot', 'weiss', 'blau', 'quark'][rnd(4)]; return [`quader ${c} x=${v()}-${v()} y=${v()}-${v()} z=${v()}-${v()}`, `kugel ${c} x=${v()} y=${v()} z=${v()} rx=${rnd(9)} ry=${rnd(9)} rz=${rnd(9)}`, `zylinder ${c} x=${v()} z=${v()} y=${v()}-${v()} r=${rnd(8)}-${rnd(8)}`, `rolle ${c} x=${v()} y=${v()} z=${v()}-${v()} r=${rnd(8)}`, `punkt ${c} x=${v()} y=${v()} z=${v()}`][rnd(5)]; }).join('\n'), p = parts(l);
+    if (!p.some((g) => g.kind !== 'punkt')) continue;
+    const m = attempt({ kind: 'idee', idea: p, size: rnd(2), stock: {}, free: true, seed: i + 1 }); if (m) for (const e of check(m.pieces)) fail('Idee Zufall', e);
+  }
+}
 /* Sets */
 {
   const { cleanNr, readLots, known, apply } = await import('./src/sets.js');

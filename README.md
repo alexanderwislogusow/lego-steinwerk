@@ -29,6 +29,7 @@ Unter „Meine Steine“ lassen sich ganze Sets über Nummer, Name oder Thema ei
 - `src/engine.js` Baupläne, Generator, Prüfung, Schritte, Ersatzteile
 - `src/plans.js` große Baupläne: Burg, großes Haus, Lastwagen, Segelschiff, Flugzeug, Dinosaurier
 - `src/figures.js` freie Formen: Motorrad, Blume, Baum, Rakete, Roboter, Hund, Katze, Herz
+- `src/idea.js` Kopier-Weg für eigene Ideen: schreibt den Auftrag für Gemini und liest die Antwort (Formen mit Farbe und Maß)
 - `src/wish.js` versteht Wünsche als Text („großes rotes Motorrad“): Modell, Farbe, Größe
 - `src/finish.js` Feinschliff mit besonderen Teilen: Bögen, Schrägen, Fliesen, Blumen, seitlich angesteckte Lampen
 - `src/view.js` 3D-Formen und Anzeige

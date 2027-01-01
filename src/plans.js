@@ -28,7 +28,7 @@ export function* put(s, y, h, cells, must = false) {
     if (!c.size) return must ? 0 : y + h;
     if (must && gone > spare) return 0;
     const opt = { join: true, mix: true, drop: must ? spare - gone : Math.ceil(c.size * loss), nodes: 200 + c.size * 2 };
-    for (const k of h === 3 ? [3] : [1, 3]) { if (s.fill(y, k, c, opt)) return y + k; yield; }
+    for (const k of h === 3 || s.idea ? [h] : [1, 3]) { if (s.fill(y, k, c, opt)) return y + k; yield; }
   }
   return 0;
 }

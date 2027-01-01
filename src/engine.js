@@ -373,7 +373,7 @@ const PLANS = {
   }
 };
 Object.assign(PLANS, BIG, FIGURES);
-export const KINDS = Object.keys(PLANS);
+export const KINDS = Object.keys(PLANS).filter((k) => k !== 'idee');
 export const isBig = (kind) => kind in BIG || kind in FIGURES;
 
 /* ---------- Prüfung, unabhängig vom Entwerfen ---------- */
@@ -430,6 +430,7 @@ const PAINT = {
 /** Welche Rolle die Hauptfarbe trägt, wenn sich jemand eine Farbe wünscht. */
 const MAIN = { blume: 'bluete', baum: 'laub', schiff: 'rumpf' };
 function look(stock, rand, kind, wish) {
+  if (kind === 'idee') return Object.fromEntries(Object.keys(COLORS).map((c) => [c, c]));
   const s = colors(stock, rand, kind); if (!wish) return s;
   const role = MAIN[kind] ?? 'wand', was = s[role]; s[role] = wish;
   for (const r of ['dach', 'mitte', 'stiel', 'topf', 'stamm', 'sitz', 'deck', 'segel']) if (s[r] === wish && r !== role) s[r] = r === 'stiel' ? 'dunkelgruen' : was !== wish ? was : wish === 'weiss' ? 'rot' : 'weiss';
@@ -457,8 +458,8 @@ export const setTrace = (f) => (trace = f);
 // Diese Modelle werden gespiegelt, damit Bug und Kopf auf dem Bild nach vorn zeigen.
 const FLIP = new Set(['schiff', 'dino']);
 /** Ein Versuch, in Häppchen. null, wenn es mit diesem Zufall nicht klappt. */
-function* tryOnce({ kind, size: n, stock, free, seed, color, style }) {
-  const rand = rng(seed), s = new Site(stock, look(stock, rand, kind, color), !!free, rand); s.style = style; s.pure = kind in FIGURES; // bei kleinen Formen zählt die Farbe mehr als große Steine
+function* tryOnce({ kind, size: n, stock, free, seed, color, style, idea }) {
+  const rand = rng(seed), s = new Site(stock, look(stock, rand, kind, color), !!free, rand); s.style = style; s.idea = idea; s.pure = kind in FIGURES; // bei kleinen Formen zählt die Farbe mehr als große Steine
   s.big = isBig(kind); s.flip = FLIP.has(kind);
   const run = PLANS[kind](s, n, rand);
   const why = run?.next ? yield* run : run;
@@ -470,13 +471,13 @@ function* tryOnce({ kind, size: n, stock, free, seed, color, style }) {
   const g = isBig(kind) ? s.groups() : null, count = {};
   if (g) for (const i of g) count[i] = (count[i] ?? 0) + 1;
   const main = g && +Object.keys(count).sort((a, b) => count[b] - count[a])[0];
-  if (g && count[main] < g.length * 0.9) { trace?.('lose ' + Object.values(count).sort((a, b) => b - a).slice(0, 4), s); return null; }
+  if (g && count[main] < g.length * (s.idea ? 0.75 : 0.9)) { trace?.('lose ' + Object.values(count).sort((a, b) => b - a).slice(0, 4), s); return null; }
   const pieces = s.pieces.map((a, i) => [a, i]).filter(([, i]) => !g || g[i] === main).sort(([a, i], [b, j]) => level(a) - level(b) || i - j).map(([{ o, ...a }]) => (FLIP.has(kind) ? { ...a, x: -a.x - size(a.p, a.r)[0], r: mirrored(a.p, a.r) } : a));
   const bad = check(pieces, free ? null : stock);
   if (bad.length) { trace?.(bad, s); return null; }
   // Wie weit die Farben im Schnitt vom Wunsch weg sind, nach Fläche.
   let off = 0, area = 0; if (s.pure) for (const a of s.pieces) if (s.scheme[a.o]) { const k = PART[a.p].w * PART[a.p].d * Math.min(3, PART[a.p].h); off += k * apart(a.c, s.scheme[a.o]); area += k; }
-  return { kind, size: n, seed, pieces, ...(s.pure && { off: off / (area || 1) }) };
+  return { kind, size: n, seed, pieces, ...(s.pure && { off: off / (area || 1) + (s.idea ? 1 - count[main] / g.length : 0) }), ...(s.kept && { kept: (s.kept * count[main]) / g.length }) };
 }
 export function attempt(req) { const g = tryOnce(req); for (;;) { const r = g.next(); if (r.done) return r.value; } }
 /** Bis zu want verschiedene Entwürfe. Gibt zwischendurch die Bedienung frei. */

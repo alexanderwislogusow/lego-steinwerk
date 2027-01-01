@@ -43,6 +43,7 @@ const JOBS = {
   hund: { under: ['wand'], top: ['wand', 'rand'], curves: ['wand', 'dach'], cheese: ['wand', 'rand'], buy: ['top', 'under'] },
   katze: { under: ['wand'], top: ['wand', 'dach'], curves: ['wand', 'rand'], cheese: ['wand', 'dach', 'rand'], buy: ['top', 'under'] },
   herz: { under: ['wand'], underDirs: [1, 3], top: ['wand'], topDirs: [1, 3], curves: ['wand'], tiles: ['unten'], buy: ['top', 'under'] },
+  idee: { under: ALL, top: ALL, curves: ALL, buy: ['top', 'under'] },
   dino: { hinge: ['wand', 'dach'], under: ['wand', 'dach'], top: ['wand', 'dach'], curves: ALL, cheese: ALL, buy: ['top', 'under'] }
 };
 

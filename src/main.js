@@ -9,6 +9,7 @@ import { store, save, take } from './store.js';
 import { cleanNr, findSet, known, apply, fresher } from './sets.js';
 import { searchSets } from './names.js';
 import { readWish } from './wish.js';
+import { order, readIdea } from './idea.js';
 import { show, pic } from './view.js';
 import * as sound from './sound.js';
 
@@ -273,7 +274,7 @@ function lists() {
 let kind = 'haus', big = 0, free = false, ideas = [], picked = false, hue = '', style = '', wish = '';
 const typePics = {};
 function design() {
-  page(`<div class="page"><div class="bar">${BACK}<h2>Neues Modell</h2></div><div class="body"><form class="setbox" id="wishform"><label for="wish">Was willst du bauen?</label><div><input id="wish" type="text" enterkeyhint="go" autocomplete="off" maxlength="80" placeholder="zum Beispiel: großes rotes Motorrad"></div><p id="got" role="status"></p></form><h3>Oder such dir etwas aus</h3><div class="pick">${Object.entries(TYPES).map(([k, n]) => `<button data-k="${k}" class="box-${k}"><i hidden></i><img alt=""><b>${n}</b><small></small></button>`).join('')}</div>
+  page(`<div class="page"><div class="bar">${BACK}<h2>Neues Modell</h2></div><div class="body"><form class="setbox" id="wishform"><label for="wish">Was willst du bauen?</label><div><input id="wish" type="text" enterkeyhint="go" autocomplete="off" maxlength="80" placeholder="zum Beispiel: großes rotes Motorrad"></div><p id="got" role="status"></p><button type="button" class="flat" id="own">Etwas anderes mit Gemini entwerfen</button></form><h3>Oder such dir etwas aus</h3><div class="pick">${Object.entries(TYPES).map(([k, n]) => `<button data-k="${k}" class="box-${k}"><i hidden></i><img alt=""><b>${n}</b><small></small></button>`).join('')}</div>
   <h3>Wie groß?</h3><div class="seg" id="size">${SIZES.map((s, i) => `<button data-n="${i}">${s[0].toUpperCase() + s.slice(1)}</button>`).join('')}</div>
   <h3>Welche Farbe?</h3><select id="hue" aria-label="Hauptfarbe"><option value="">Egal</option>${Object.entries(COLORS).filter(([c]) => !isClear(c)).map(([c, [n]]) => `<option value="${c}">${n}</option>`).join('')}</select>
   <h3>Mit welchen Steinen?</h3><div class="seg" id="free"><button data-f="">Nur mit meinen</button><button data-f="1">Fehlende aufschreiben</button></div></div>
@@ -292,7 +293,7 @@ function design() {
     wish = field.value; const w = readWish(wish); got.className = ''; if (!w) { got.textContent = ''; return false; }
     if (!w.kind) {
       const other = w.unknown ? `„${w.unknown}“ kann ich noch nicht.` : 'Was soll es denn werden?'; got.className = 'bad';
-      got.innerHTML = `${esc(other)} ${w.near ? `Am nächsten kommt: <button type="button" class="flat" data-near="${w.near}">${TYPES[w.near]}</button>` : 'Such dir unten etwas aus.'}`;
+      got.innerHTML = `${esc(other)} ${w.near ? `Am nächsten kommt: <button type="button" class="flat" data-near="${w.near}">${TYPES[w.near]}</button>` : ''} ${w.unknown ? 'Mit Gemini kannst du es trotzdem versuchen.' : ''}`;
       const b = $('[data-near]', got); if (b) b.onclick = () => { sound.click(); field.value = TYPES[w.near]; read(); };
       return false;
     }
@@ -300,6 +301,7 @@ function design() {
     got.textContent = `Verstanden: ${TYPES[kind]}, ${SIZES[big]}${hue ? `, ${colorName(hue)}, soweit deine Steine reichen` : ''}.${w.more ? ' Ich baue immer nur ein Modell auf einmal.' : ''}`; draw(); return true;
   };
   field.oninput = read; $('#wishform').onsubmit = (e) => { e.preventDefault(); if (read()) { field.blur(); sound.click(); invent(); } };
+  $('#own').onclick = () => { sound.click(); const w = readWish(wish); if (w && !w.kind && w.unknown) about = wish; gemini(); };
   const clear = () => { field.value = wish = got.textContent = style = ''; };
   for (const b of all('.pick button')) b.onclick = () => { sound.click(); clear(); kind = b.dataset.k; picked = true; draw(); };
   for (const b of all('#size button')) b.onclick = () => { sound.click(); big = +b.dataset.n; picked = true; if (wish) got.textContent = ''; draw(); };
@@ -319,16 +321,50 @@ function design() {
     if (!picked && !fits[kind].length) { const k = Object.keys(fits).find((x) => fits[x].length); if (k) { kind = k; big = fits[k][0][0]; draw(); } }
   })();
 }
-async function invent() {
+/** Der Kopier-Weg: Auftrag an Gemini, Antwort zurück, Steinwerk baut und prüft. */
+let about = '', answer = '';
+function gemini() {
+  page(`<div class="page"><div class="bar">${BACK}<h2>Mit Gemini entwerfen</h2></div><div class="body"><ol class="steps">
+  <li><h3>Was soll es werden?</h3><input id="about" type="text" maxlength="200" autocomplete="off" aria-label="Was soll es werden?" placeholder="zum Beispiel: Einhorn mit Flügeln"><div class="row"><button class="flat" id="order">Auftrag kopieren</button></div><textarea id="full" hidden readonly aria-label="Auftrag zum Kopieren"></textarea></li>
+  <li><h3>Zu Gemini und zurück</h3><p>Füg den Auftrag bei Gemini ein und schick ihn ab. Ein Bild als Vorlage kannst du mit anhängen. Kopier dann die Antwort.</p><div class="row"><a class="flat" href="https://gemini.google.com/app" target="_blank" rel="noopener noreferrer">Gemini öffnen</a></div></li>
+  <li><h3>Antwort einfügen</h3><textarea id="answer" aria-label="Antwort von Gemini" placeholder="Hier lange drücken und „Einfügen“ wählen" spellcheck="false"></textarea><p id="heard" role="status"></p></li></ol>
+  <h3>Wie groß?</h3><div class="seg" id="size">${SIZES.map((t, i) => `<button data-n="${i}">${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}</div>
+  <h3>Mit welchen Steinen?</h3><div class="seg" id="free"><button data-f="">Nur mit meinen</button><button data-f="1">Fehlende aufschreiben</button></div></div>
+  <div class="dock"><p>Gefällt es dir nicht? Sag Gemini, was anders werden soll, und füg die neue Antwort ein.</p><button class="brick red" id="go">Entwerfen</button></div></div>`, design);
+  const field = $('#about'), box = $('#answer'), heard = $('#heard'); field.value = about; box.value = answer; field.oninput = () => { about = field.value; $('#full').hidden = true; };
+  const read = () => {
+    answer = box.value; const r = readIdea(answer), ok = r.parts.some((g) => g.kind !== 'punkt'); heard.className = ok || !answer.trim() ? '' : 'bad';
+    heard.textContent = !answer.trim() ? '' : ok ? `Verstanden: ${r.name || 'Modell'}, ${many(r.parts.length, 'Form', 'Formen')}.${r.bad.length ? ` ${many(r.bad.length, 'Zeile', 'Zeilen')} konnte ich nicht lesen.` : ''}` : answer.includes('Ein Programm liest die Liste') ? 'Das ist noch der Auftrag. Hier kommt die Antwort von Gemini hin.' : 'Hier finde ich keine Formen. Kopier die ganze Antwort von Gemini, oder bitte es, sich genau an die Schreibweise zu halten.';
+    return ok ? r : null;
+  };
+  box.oninput = read; if (answer) read();
+  $('#order').onclick = async () => {
+    sound.click(); const t = order(about, store.stock);
+    try { await navigator.clipboard.writeText(t); toast('Auftrag kopiert. Jetzt bei Gemini einfügen.'); } catch { const f = $('#full'); f.value = t; f.hidden = false; f.focus(); f.select(); toast('Markiere den Text und kopiere ihn.'); }
+  };
+  const draw = () => { for (const b of all('#size button')) b.setAttribute('aria-pressed', +b.dataset.n === big); for (const b of all('#free button')) b.setAttribute('aria-pressed', !!b.dataset.f === free); };
+  for (const b of all('#size button')) b.onclick = () => { sound.click(); big = +b.dataset.n; draw(); };
+  for (const b of all('#free button')) b.onclick = () => { sound.click(); free = !!b.dataset.f; draw(); };
+  $('#go').onclick = () => { sound.click(); const r = read(); if (r) return invent(r); if (!answer.trim()) toast('Füg zuerst die Antwort von Gemini ein.'); heard.scrollIntoView({ block: 'center' }); };
+  draw();
+}
+/** idea: gelesene Antwort aus dem Kopier-Weg, sonst das gewählte Modell. */
+async function invent(idea = null) {
   const w = document.createElement('div'); w.className = 'wait';
   w.innerHTML = `<div class="stack" aria-hidden="true">${['#d3141b', '#ffcf26', '#1750b0', '#1f8a43'].map((c, i) => `<i style="--k:${c};animation-delay:${(3 - i) * 0.18}s"></i>`).join('')}</div><h2 role="status">Steine werden sortiert</h2><button class="flat">Abbrechen</button>`;
   $('.view').append(w);
   let off = false; const before = leave; leave = () => { off = true; before(); };
   $('button', w).onclick = () => { off = true; w.remove(); };
-  const [r] = await Promise.all([generate({ kind, size: big, stock: store.stock, free, color: hue || undefined, style: style || undefined }, { ms: isBig(kind) ? 12000 : 3000, stop: () => off }), new Promise((f) => setTimeout(f, 700))]);
+  let r = [], size = big;
+  const pause = new Promise((f) => setTimeout(f, 700));
+  if (!idea) r = await generate({ kind, size, stock: store.stock, free, color: hue || undefined, style: style || undefined }, { ms: isBig(kind) ? 12000 : 3000, stop: () => off });
+  // Reichen die Steine nicht, wird eine eigene Idee eben kleiner.
+  else for (const n of [big, ...[2, 1, 0].filter((k) => k < big), ...[1, 2].filter((k) => k > big)]) { r = await generate({ kind: 'idee', size: n, stock: store.stock, free, idea: idea.parts }, { ms: 7000, stop: () => off }); if (r.length || off) { size = n; break; } }
+  await pause;
   if (off) return;
   if (!r.length) { w.remove(); return toast(free ? 'Das hat diesmal nicht geklappt. Versuch es noch einmal.' : 'Dafür reichen deine Steine nicht. Nimm eine andere Größe oder „Fehlende aufschreiben“.'); }
-  ideas = r.map((m) => ({ ...m, title: TYPES[m.kind] })); sound.hooray(); model(0);
+  ideas = r.map(({ kept, ...m }) => ({ ...m, title: idea ? idea.name || 'Meine Idee' : TYPES[m.kind], ...(idea && { idea }) })); sound.hooray(); model(0);
+  if (size !== big) toast(`In ${SIZES[big]} ging es nicht, deshalb ist es jetzt ${SIZES[size]}.`); else if (r[0].kept < 0.85) toast('Ein Teil der Idee hätte nicht gehalten und fehlt deshalb.');
 }
 
 /* ---------- Modell ---------- */
@@ -342,7 +378,7 @@ function model(i, saved = null) {
   const m = saved ?? ideas[i], lack = missing(m.pieces, store.stock), short = lack.reduce((a, l) => a + l.n, 0);
   page(`<div class="world">${SKY}<div class="stage"></div></div><div class="hud"><div class="head">${BACK}<div><h2>${esc(m.title)}</h2><p>${m.pieces.length} Teile. ${short ? `Dir ${short === 1 ? 'fehlt' : 'fehlen'} noch ${short}.` : 'Du hast alles da.'}</p></div>
   ${!saved && ideas.length > 1 ? `<div class="seg" style="flex:none;pointer-events:auto">${ideas.map((_, j) => `<button data-j="${j}" aria-pressed="${i === j}" aria-label="Entwurf ${j + 1}">${j + 1}</button>`).join('')}</div>` : ''}</div>
-  <div class="foot row"><button class="brick red" id="build">Nachbauen</button><button class="flat" id="bom">Teileliste</button>${saved ? '<button class="flat" id="del">Löschen</button>' : '<button class="flat" id="keep">Merken</button><button class="flat" id="more">Neu entwerfen</button>'}</div></div>`, saved ? savedList : design);
+  <div class="foot row"><button class="brick red" id="build">Nachbauen</button><button class="flat" id="bom">Teileliste</button>${saved ? '<button class="flat" id="del">Löschen</button>' : '<button class="flat" id="keep">Merken</button><button class="flat" id="more">Neu entwerfen</button>'}</div></div>`, saved ? savedList : m.idea ? gemini : design);
   stage($('.stage'), m.pieces, { spin: true, lift: 0.05, plate: true });
   for (const b of all('.seg button')) b.onclick = () => { sound.click(); model(+b.dataset.j); };
   $('#build').onclick = () => { sound.click(); build(m, () => model(i, saved)); };
@@ -356,8 +392,8 @@ function model(i, saved = null) {
   if (saved) { let sure = false; $('#del').onclick = (e) => { if (!sure) { sure = true; e.target.textContent = 'Wirklich löschen?'; return; } store.saved = store.saved.filter((s) => s !== saved); keep(); savedList(); }; } else {
     const k = $('#keep'), done = () => { k.textContent = 'Gemerkt'; k.disabled = true; };
     if (store.saved.some((s) => s.seed === m.seed && s.pieces === m.pieces)) done();
-    k.onclick = () => { const nr = store.saved.filter((s) => s.kind === m.kind).length + 1; store.saved.unshift({ ...m, id: Date.now(), title: `${TYPES[m.kind]} ${nr}`, shot: still(m.pieces, 320, 240) }); if (save()) { sound.snap(); done(); toast(`Gemerkt als ${TYPES[m.kind]} ${nr}.`); } else { store.saved.shift(); toast('Der Speicher ist voll. Lösch erst ein altes Modell.'); } };
-    $('#more').onclick = () => { sound.click(); invent(); };
+    k.onclick = () => { const { idea, ...bare } = m, name = m.title, nr = store.saved.filter((s) => s.kind === m.kind && (!idea || s.title.startsWith(name + ' '))).length + 1; store.saved.unshift({ ...bare, id: Date.now(), title: `${name} ${nr}`, shot: still(m.pieces, 320, 240) }); if (save()) { sound.snap(); done(); toast(`Gemerkt als ${name} ${nr}.`); } else { store.saved.shift(); toast('Der Speicher ist voll. Lösch erst ein altes Modell.'); } };
+    $('#more').onclick = () => { sound.click(); invent(m.idea); };
   }
 }
 
@@ -429,6 +465,7 @@ function info() {
   <h3>Gut zu wissen</h3><p>Die App prüft bei jedem Entwurf, dass nichts schwebt, nichts ineinander steckt und alles zusammenhängt. Wie fest es in echt hält, zeigt erst der Aufbau.</p>
   <p>„Farbe egal“ heißt: Nimm irgendeine Farbe, die du davon hast. Auf dem Bildschirm siehst du dann nur einen Vorschlag.</p>
   <p>Deine Steine und Modelle bleiben auf diesem Gerät. Ins Internet geht die App nur, um neue Versionen zu holen. Die installiert sie selbst, sobald du sie verlässt.</p>
+  <p>Beim Entwerfen mit Gemini kopierst du den Auftrag selbst hinüber. Darin stehen nur dein Wunsch und die Farben, von denen du viel hast.</p>
   <p>Die Teilelisten der Sets kommen von Rebrickable.com und stecken in der App. Seltene Farben ordne ich der ähnlichsten zu. Zwei kleine Felgen und ein Radhalter zählen zusammen als ein Radteil.</p>
   <p>Steinwerk ist ein privates Fan-Projekt, alles hier ist selbst gezeichnet. LEGO ist eine Marke der LEGO Gruppe, die dieses Projekt weder unterstützt noch autorisiert hat.</p><p>Version ${__BUILD__ || 'Vorschau'}</p></div></div></div>`);
   const s = () => ($('#snd').textContent = store.sound ? 'Ton ausschalten' : 'Ton einschalten'); s();

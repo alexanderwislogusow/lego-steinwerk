@@ -1,6 +1,6 @@
 // „großes rotes Motorrad“ verstehen: Modell, Farbe und Größe aus freiem Text.
 import { COLORS } from './catalog.js';
-const plain = (t) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss').replace(/[^a-z0-9]+/g, ' ').trim();
+export const plain = (t) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss').replace(/[^a-z0-9]+/g, ' ').trim();
 // Wörter in der Grundform. Zusammengesetzte zählen nach ihrem Ende: „Rennauto“ ist ein Auto.
 const KINDS = {
   haus: 'haus hauser hauschen hutte gartenhaus house schuppen garage laden', turm: 'turm turme leuchtturm tower', auto: 'auto wagen pkw car flitzer jeep cabrio', totem: 'totem totempfahl saule',
@@ -26,7 +26,7 @@ function typos(a, b, max) {
   return p[b.length];
 }
 const forms = (w) => [w, ...['en', 'er', 'es', 'n', 's', 'e'].filter((e) => w.endsWith(e) && w.length - e.length > 2).map((e) => w.slice(0, -e.length))];
-const tint = (w) => { for (const f of [w, ...['es', 'er', 'en', 'em', 'e', 'nes', 'ne', 'ner', 'nen'].filter((e) => w.endsWith(e)).map((e) => w.slice(0, -e.length))]) if (TINTS[f]) return TINTS[f]; return null; };
+export const tint = (w) => { for (const f of [w, ...['es', 'er', 'en', 'em', 'e', 'nes', 'ne', 'ner', 'nen'].filter((e) => w.endsWith(e)).map((e) => w.slice(0, -e.length))]) if (TINTS[f]) return TINTS[f]; return null; };
 /** Findet das Modell zu einem Wort: genau, als Wortende, mit Tippfehler. */
 function kindOf(w) {
   for (const f of forms(w)) if (OF.has(f)) return [OF.get(f), f];

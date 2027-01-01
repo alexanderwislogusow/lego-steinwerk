@@ -4,11 +4,12 @@
 import { put } from './plans.js';
 import { size } from './engine.js';
 import { PART } from './catalog.js';
+import { bounds } from './idea.js';
 const key = (x, z) => `${x},${z}`, xz = (k) => k.split(',').map(Number), UP = 1.2;
 
 class Body {
-  constructor() { this.rows = []; this.later = []; }
-  set(x, i, z, role) { if (i >= 0) (this.rows[i] ??= new Map()).set(key(x, z), role); }
+  constructor() { this.rows = []; this.later = []; this.n = 0; }
+  set(x, i, z, role) { this.n++; if (i >= 0) (this.rows[i] ??= new Map()).set(key(x, z), role); }
   has(x, i, z) { return !!this.rows[i]?.has(key(x, z)); }
   /** Quader von Feld bis Feld, Ende nicht mehr dabei. */
   box(x0, x1, i0, i1, z0, z1, role) { for (let i = i0; i < i1; i++) for (let x = x0; x < x1; x++) for (let z = z0; z < z1; z++) this.set(x, i, z, role); return this; }
@@ -202,4 +203,106 @@ function* motorrad(s, n) {
   const H = [3, 3, 4][n]; b.box(x1, x1 + 2, W + 3, W + 4, -H, H, 'reifen').box(x1, x1 + 1, W + 4, W + 5, -1, 1, 'glas');
   return yield* shape(s, b);
 }
-export const FIGURES = { motorrad, blume, baum, rakete, roboter, hund, katze, herz };
+/* ---------- Freie Idee aus dem Kopier-Weg ---------- */
+const SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+/** Formen in Felder umrechnen. Die längste Seite bekommt span Noppen. */
+function voxels(parts, span) {
+  const B = parts.filter((g) => g.kind !== 'punkt').map(bounds), lo = (k) => Math.min(...B.map((b) => b[k])), hi = (k) => Math.max(...B.map((b) => b[k]));
+  const x0 = lo(0), x1 = hi(1), y0 = lo(2), z0 = lo(4), z1 = hi(5), f = span / Math.max(x1 - x0, hi(3) - y0, z1 - z0, 1), b = new Body(), dots = [];
+  // Im Bild liegt kleines x rechts, in der Beschreibung links.
+  const X = (x) => ((x0 + x1) / 2 - x) * f, Y = (y) => (y - y0) * f, Z = (z) => (z - (z0 + z1) / 2) * f, cut = (a, c) => { const p = Math.round(a), q = Math.round(c); return q > p ? [p, q] : [Math.floor((a + c) / 2), Math.floor((a + c) / 2) + 1]; };
+  for (const g of parts) {
+    const x = X(g.x[0]), y = Y(g.y[0]), z = Z(g.z[0]), had = b.n;
+    if (g.kind === 'punkt') { dots.push([x, y / UP, z, g.c]); continue; }
+    if (g.kind === 'quader') { const [a, c] = cut(X(g.x[1]), X(g.x[0])), [h, i] = cut(Y(g.y[0]) / UP, Y(g.y[1]) / UP), [d, e] = cut(Z(g.z[0]), Z(g.z[1])); b.box(a, c, h, i, d, e, g.c); continue; }
+    const thin = (r) => Math.max(r * f, 0.8);
+    if (g.kind === 'kugel') b.ball(x, y, z, thin(g.r[0]), thin(g.r[1]), thin(g.r[2]), g.c);
+    if (g.kind === 'zylinder') { const [h, i] = cut(Y(g.y[0]) / UP, Y(g.y[1]) / UP), r = (k) => Math.max((g.r[0] + ((g.r[1] - g.r[0]) * (k + 0.5)) / (i - h)) * f, 0.72); for (let k = 0; k < i - h; k++) b.fill([x - r(k), x + r(k), (h + k) * UP + 0.01, (h + k + 1) * UP - 0.01, z - r(k), z + r(k)], (a, _, c) => (a - x) ** 2 + (c - z) ** 2 < r(k) ** 2, g.c); }
+    if (g.kind === 'rolle') {
+      const r = thin(Math.max(...g.r)), [a, c] = g.axis === 'z' ? cut(Z(g.z[0]), Z(g.z[1])) : cut(X(g.x[1]), X(g.x[0]));
+      if (g.axis === 'z') b.disc(x, y, r, a, c, g.c); else if (g.axis === 'x') b.fill([a, c, y - r, y + r, z - r, z + r], (_, h, d) => (h - y) ** 2 + (d - z) ** 2 < r * r, g.c); else b.ball(x, (Y(g.y[0]) + Y(g.y[1])) / 2, z, r, Math.max((Y(g.y[1]) - Y(g.y[0])) / 2, 0.7), r, g.c, 8);
+    }
+    if (b.n === had) b.set(Math.floor(x), Math.max(0, Math.floor(y / UP)), Math.floor(z), g.c);
+  }
+  return { rows: Array.from(b.rows, (m) => m ?? new Map()), dots };
+}
+/** Rückt lose Stücke an den Hauptkörper heran: erst nach unten, sonst zur Seite. */
+function gather(rows) {
+  const all = new Map(); rows.forEach((m, i) => m.forEach((c, k) => all.set(`${k},${i}`, c)));
+  const cut = (k) => k.split(',').map(Number), near = ([x, z, i]) => [[x + 1, z, i], [x - 1, z, i], [x, z + 1, i], [x, z - 1, i], [x, z, i + 1], [x, z, i - 1]], seen = new Set(), groups = [];
+  for (const k of all.keys()) { if (seen.has(k)) continue; const g = [cut(k)]; seen.add(k); for (const p of g) for (const q of near(p)) { const n = q.join(); if (all.has(n) && !seen.has(n)) { seen.add(n); g.push(q); } } groups.push(g); }
+  groups.sort((a, b) => b.length - a.length); const main = new Map(groups.shift()?.map((p) => [p.join(), all.get(p.join())]));
+  const tries = []; for (let d = 0; d < 5; d++) for (let a = -d; a <= d; a++) for (let c = -d; c <= d; c++) for (let u = -d; u <= d; u++) if (Math.abs(a) + Math.abs(c) + Math.abs(u) === d) tries.push([a, c, u, d + (u > 0 ? 0.5 : 0) + (a || c ? 0.3 : 0)]);
+  tries.sort((a, b) => a[3] - b[3]);
+  for (const g of groups) for (const [a, c, u] of tries) {
+    const to = g.map(([x, z, i]) => [x + a, z + c, i + u]); if (to.some((p) => p[2] < 0) || !to.some((p) => near(p).some((q) => main.has(q.join())))) continue;
+    g.forEach((p, j) => { const k = to[j].join(); if (!main.has(k)) main.set(k, all.get(p.join())); }); break;
+  }
+  const out = []; for (const [k, c] of main) { const [x, z, i] = cut(k); (out[i] ??= new Map()).set(key(x, z), c); }
+  const l = Array.from(out, (m) => m ?? new Map()); while (l.length && !l[0].size) l.shift(); return l;
+}
+/** Wie weit jedes Feld vom Halt darunter weg ist. Mehr als sechs trägt auch in Platten nicht. */
+function bear(rows) {
+  const far = [new Map([...(rows[0]?.keys() ?? [])].map((k) => [k, 0]))];
+  for (let i = 1; i < rows.length; i++) {
+    const m = rows[i], low = rows[i - 1], d = new Map(); let edge = [...m.keys()].filter((k) => low.has(k)); const lent = new Set(); edge.forEach((k) => d.set(k, 0));
+    for (let r = 1; r <= 6; r++) {
+      const next = [];
+      for (const same of [true, false]) for (const k of edge) { const [x, z] = xz(k); for (const [a, b] of SIDES) {
+        const n = key(x + a, z + b); if (!m.has(n) || d.has(n) || (m.get(n) === m.get(k)) !== same) continue;
+        // Andere Farbe: Das tragende Feld nimmt sie an, sonst gäbe es keinen gemeinsamen Stein.
+        if (!same) { if (r === 1 && !lent.has(k)) m.set(k, m.get(n)); else m.set(n, m.get(k)); }
+        lent.add(k); d.set(n, r); next.push(n);
+      } }
+      edge = next;
+    }
+    for (const k of m.keys()) if (!d.has(k)) m.delete(k);
+    far.push(d); if (!m.size) { rows.length = i; break; }
+  }
+  return far;
+}
+/** Was frei herunterhängt, wird bis zum Boden verlängert, wenn nur wenig fehlt: ein Rüssel, ein Arm. */
+function prop(rows) {
+  const held = rows.map((m) => new Map(m)); bear(held);
+  for (let i = 1; i < rows.length; i++) for (const [k, c] of rows[i]) {
+    if (held[i]?.has(k) || rows[i - 1].has(k)) continue;
+    let j = i - 1; while (j >= 0 && !rows[j].has(k)) j--;
+    if (i - 1 - j <= Math.max(2, rows.length * 0.2)) for (let q = j + 1; q < i; q++) rows[q].set(k, c);
+  }
+  return rows;
+}
+function* idee(s, n) {
+  const { rows: raw, dots } = voxels(s.idea, [11, 16, 23][n]), total = raw.reduce((a, m) => a + m.size, 0), rows = prop(gather(raw)), far = bear(rows);
+  if (!rows.length) return 'leer';
+  s.kept = rows.reduce((a, m) => a + m.size, 0) / (total || 1);
+  for (const [x, h, z, c] of dots) {
+    let best = null, min = 9;
+    rows.forEach((m, i) => { for (const k of m.keys()) { const [a, b] = xz(k), e = Math.hypot(a + 0.5 - x, (i + 0.5 - h) * UP, b + 0.5 - z); if (e < min && !far[i].get(k) && SIDES.some(([p, q]) => !m.has(key(a + p, b + q)))) { min = e; best = [m, k]; } } });
+    if (best) best[0].set(best[1], c);
+  }
+  // Die Bodenplatte läuft unter den Beinen durch, statt von ihnen zerschnitten zu werden.
+  const bare = rows[0] && [...rows[0].keys()].filter((k) => !rows[1]?.has(k)).map((k) => rows[0].get(k));
+  if (bare?.length > rows[0].size * 0.25) { const n = {}; for (const c of bare) n[c] = (n[c] ?? 0) + 1; const top = Object.keys(n).sort((a, b) => n[b] - n[a])[0]; for (const k of rows[0].keys()) if (rows[1]?.has(k)) rows[0].set(k, top); }
+  let y = 0;
+  for (let i = 0; i < rows.length; i++) {
+    const m = rows[i], lo = rows[i - 1], wide = [...m.keys()].filter((k) => far[i].get(k) > 2).map(xz), flat = !i && [...m.keys()].filter((k) => !rows[1]?.has(k)).length > m.size * 0.25, solid = new Map(), plates = [new Map(), new Map(), new Map()];
+    const deep = (x, z) => { for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (!m.has(key(x + a, z + b))) return false; return true; };
+    const flare = (x, z) => { for (const up of [0, 1]) for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) { const k = key(x + a, z + b); if (rows[i + up]?.has(k) && !rows[i + up - 1]?.has(k)) return true; } return false; };
+    for (const [k, role] of m) {
+      const [x, z] = xz(k), d = far[i].get(k);
+      // Weite Überhänge wachsen in drei Plattenlagen nach außen.
+      // Eine flache Bodenlage auch, sonst hielte sie nicht zusammen.
+      if (flat || wide.some(([a, b]) => Math.max(Math.abs(a - x), Math.abs(b - z)) <= (d ? 3 : 4))) { for (let q = Math.max(0, Math.ceil(d / 2) - 1); q < 3; q++) plates[q].set(k, { role }); continue; }
+      if (i && lo.has(k) && rows[i + 1]?.get(k) === role && rows[i + 2]?.get(k) === role && deep(x, z) && !flare(x, z) && !(((x % 6) + 6) % 6 < 2 && ((z % 6) + 6) % 6 < 2)) continue;
+      solid.set(k, { role });
+    }
+    if (solid.size && !(yield* put(s, y, 3, solid))) return 'koerper';
+    const had = s.pieces.length; let ok = true; for (let q = 0; ok && q < 3; q++) if (plates[q].size) ok = !!(yield* put(s, y + q, 1, plates[q]));
+    // Zu wenig Platten: Dann eben Steine, mit kürzerem Überhang.
+    if (!ok) { s.undo(had); const c = new Map([...plates[2]].filter(([k]) => far[i].get(k) < 3)); if (c.size && !(yield* put(s, y, 3, c))) return 'platten'; }
+    y += 3;
+  }
+  s.top = y;
+}
+
+export const FIGURES = { motorrad, blume, baum, rakete, roboter, hund, katze, herz, idee };
