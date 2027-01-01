@@ -10,7 +10,8 @@ import { PARTS, PART, COLORS } from '../src/catalog.js';
 export const ALIAS = {
   4073: '6141', 85861: '6141', 3794: '15573', 3065: '3004', 61678: '11153', 24866: '33291', 60032: '60592', 3684: '98560',
   93606: '88930', 15672: '92946', 15571: '3048', 85080: '3063', 92947: '3941', 6143: '3941', 4150: '14769', 15535: '14769', 60596: '30179', 60623: '60616', 30552: '30553', 3307: '12939', 33303: '3633',
-  6191: 'curve4', 10314: 'curve4', 6014: 'wheelS', 42610: 'wheelS', 55981: 'wheelM', 56902: 'wheelM', 6015: 'tyreM', 3641: 'tyreS', 3139: 'tyreS', 50945: 'tyreS', 92409: 'tyreS', 3483: 'tyreM',
+  6191: 'curve4', 10314: 'curve4', 6014: 'wheelS', 42610: 'wheelR', 50944: 'wheelR', 93593: 'wheelR', 93594: 'wheelR', 93595: 'wheelR', 74967: 'wheelE', 30027: 'wheelE', 55981: 'wheelM', 55982: 'wheelM', 56902: 'wheelM', 56903: 'wheelM', 13971: 'wheelM', 30285: 'wheelM',
+  6015: 'tyreM', 87697: 'tyreM', 60700: 'tyreM', 56890: 'tyreM', 3641: 'tyreS', 87414: 'tyreS', 3139: 'tyreS', 59895: 'tyreS', 50951: 'tyreR', 92409: 'tyreR', 51011: 'tyreR', 30028: 'tyreE', 3483: 'tyreN', 61254: 'tyreN', 58090: 'tyreL', 92402: 'tyreL', 30391: 'tyreL', 89201: 'tyreL', 6578: 'tyreL', 6157: '4600',
   6091: 'curve2', 6081: 'curve24', 88292: 'arch132', 30000: 'pin22', 6232: 'pin22', 4624: 'rim', 2780: 'pin', 61332: 'pin', 3673: 'pin', 3713: 'bush', 6590: 'bush'
 };
 /** Farben, bei denen der Farbwert allein in die Irre führt. Nummern von Rebrickable. */

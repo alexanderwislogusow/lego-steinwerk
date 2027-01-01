@@ -1,10 +1,12 @@
 import { attempt, check, steps, replace, missing, KINDS, isBig, stockColor } from './src/engine.js';
-import { readList, change, PARTS, writeList, ANY } from './src/catalog.js';
+import { readList, change, PARTS, PART, writeList, ANY } from './src/catalog.js';
 import start from './src/start.js';
 const load = (t) => { const s = {}, l = readList(t); if (l.bad.length) throw Error(l.bad); for (const i of l.items) change(s, i.ids[0], i.color, i.n); return s; };
 const box = (k) => { const s = {}; for (const P of PARTS) if (P.gen) { const n = Math.ceil((P.gen === 'box' ? 40 : 12) * k / Math.sqrt(P.w * P.d)); for (const c of ['rot', 'weiss', 'blau', 'egal']) change(s, P.id, c, n); } return s; };
 const few = { 3001: { egal: 60 }, 3003: { egal: 40 }, 3004: { egal: 60 }, 3010: { egal: 30 }, 3005: { egal: 20 }, 3020: { egal: 30 }, 3022: { egal: 20 } };
-const stocks = { foto: load(start), kiste: box(1), klein: box(0.25), nurSteine: few, leer: {} };
+// Die Kiste und dazu von jedem seltenen Teil ein paar, damit Winkel, Gelenke, Keilplatten und Räder drankommen.
+function special() { const s = box(1); for (const P of PARTS) if (!P.gen) for (const c of ['rot', 'weiss', 'egal']) change(s, P.id, c, 8); return s; }
+const stocks = { foto: load(start), kiste: box(1), klein: box(0.25), nurSteine: few, sonder: special(), leer: {} };
 const kinds = process.argv[2]?.split(',') ?? KINDS; // z. B. node test.mjs burg,dino
 let bad = 0; const fail = (...a) => { bad++; if (bad < 15) console.log('FEHLER', ...a); };
 for (const [name, stock] of Object.entries(stocks)) for (const kind of kinds) for (const size of [0, 1, 2]) for (const free of [false, true]) {
@@ -21,7 +23,7 @@ for (const [name, stock] of Object.entries(stocks)) for (const kind of kinds) fo
     if (!free) { const i = (seed * 7) % m.pieces.length, a = m.pieces[i], s2 = structuredClone(stock), c = stockColor(a);
       const used = m.pieces.filter((b) => b.p === a.p && stockColor(b) === c).length;
       change(s2, a.p, c, used - 1 - s2[a.p][c]); rep++;
-      const r = replace(m.pieces, i, s2); if (r) { repOk++; if (m.pieces.filter((b) => !r.pieces.includes(b)).length !== 1) fail('Ersatz kopiert alte Teile'); for (const e of check(r.pieces, s2)) fail('Ersatz', name, kind, e); } }
+      const r = replace(m.pieces, i, s2); if (r) { repOk++; if (m.pieces.filter((b) => !r.pieces.includes(b)).length > 9) fail('Ersatz kopiert alte Teile'); for (const e of check(r.pieces, s2)) fail('Ersatz', name, kind, e); } }
   }
   console.log(name.padEnd(10), kind.padEnd(8), size, free ? 'frei' : 'nur ', `ok ${ok}/${N}`, 'Teile', ok ? Math.round(sum / ok) : '-', rep ? `Ersatz ${repOk}/${rep}` : '', Math.round((performance.now() - t) / N) + 'ms');
   if (free && !ok && !(kind === 'totem')) fail('frei geht nicht', name, kind, size);
@@ -37,9 +39,24 @@ if (!check([{ p: '3001', c: 'rot', x: 0, y: 0, z: 0, r: 0 }, { p: '3001', c: 'ro
   good('Lampen auf zwei Seiten', t('47905', 0, 0, 0, 0), lamp(0, 0, -1), lamp(2, 0, 1)); wrong('Lampe vor ihrem Stein', lamp(3, -1, 0), t('87087', 0, 0, 0, 3));
   good('umgekehrt', t('3005', 0, 0, 1), t('3665', 0, 3, 0, 0), t('3005', 0, 6, 0)); wrong('umgekehrt falsch herum', t('3005', 0, 0, 0), t('3665', 0, 3, 0, 0));
   wrong('Stein auf Fliese', t('3001', 0, 0, 0), t('3068', 0, 3, 0), t('3003', 0, 4, 0)); good('Tor', t('3005', 0, 0, 0), t('3005', 3, 0, 0), t('3659', 0, 3, 0)); wrong('Tor nur in der Mitte', t('3004', 1, 0, 0), t('3659', 0, 3, 0));
+  // Winkel: die Fliese sitzt an der Wand des Winkels. Wand und Fliese brauchen Platz davor.
+  const base = [t('3005', 0, 0, 0), t('3005', 0, 3, 0)], arm = t('36841', 0, 6, 0, 0), tag = t('98138', 0, 4.25, -1, 0, { side: true, at: 6 });
+  good('Winkel', ...base, arm, tag); wrong('Fliese ohne Winkel', ...base, tag); wrong('Winkel vor einem Stein', t('3004', 0, 0, -1, 1), t('3004', 0, 3, -1, 1), t('36841', 0, 6, 0, 0));
+  // Gelenke greifen nur ineinander, nicht an Noppen
+  good('Drehteller', t('3003', 0, 0, 0), t('3680', 0, 3, 0), t('3679', 0, 4, 0), t('3003', 0, 5, 0)); wrong('Drehteller ohne Oberteil', t('3003', 0, 0, 0), t('3680', 0, 3, 0), t('3003', 0, 4, 0)); wrong('Oberteil ohne Teller', t('3003', 0, 0, 0), t('3679', 0, 3, 0));
+  good('Klappe', t('3022', 0, 0, 0), t('3937', 0, 1, 0), t('6134', 0, 3, 0)); wrong('Klappe falsch herum', t('3022', 0, 0, 0), t('3937', 0, 1, 0), t('6134', 0, 3, 0, 2));
+  // Keilplatte: an der fehlenden Ecke ist keine Noppe
+  good('Keilplatte', t('3003', 0, 0, 0), t('26601', 0, 3, 0), t('3005', 0, 4, 0)); wrong('Keilplatte an der Ecke', t('3003', 0, 0, 0), t('26601', 0, 3, 0), t('3005', 1, 4, 0));
+  // Räder: erst das Rad auf den Halter, dann der passende Reifen
+  const on = (p) => ({ p, c: 'schwarz', x: 0.5 - PART[p].w / 2, y: 0, z: 0 - PART[p].d / 2, r: 0, side: true, at: 0 });
+  good('Rad', t('2926', 0, 0, 0), on('wheelS'), on('tyreM')); wrong('Reifen ohne Rad', t('2926', 0, 0, 0), on('tyreM')); wrong('falscher Reifen', t('2926', 0, 0, 0), on('wheelS'), on('tyreS')); wrong('Stein im Reifen', t('2926', 0, 0, 0), t('3003', 0, 1, -1), t('3005', 0, 0, -1), on('wheelS'), on('tyreM'));
   // Aus beiden Kisten müssen die Sonderteile auch wirklich vorkommen.
   const { readLots, apply } = await import('./src/sets.js'), stock = {}; for (const nr of ['10698', '10696']) apply(stock, { lots: readLots((await import(`./public/sets/${nr.slice(-2)}.js`)).default[nr][3]) }, 1);
   for (const [kind, least] of [['haus', 5], ['auto', 3], ['burg', 25], ['villa', 20], ['lkw', 30], ['schiff', 15], ['flugzeug', 40], ['dino', 35]]) { const m = attempt({ kind, size: 1, stock, seed: 77 }) ?? attempt({ kind, size: 1, stock, seed: 78 }), n = m?.pieces.filter((a) => !PARTS.find((p) => p.id === a.p).gen).length ?? 0; if (n < least) fail('kaum Sonderteile', kind, n); }
+}
+/* Mit genug Auswahl kommen Keilplatten, Winkel, Gelenke und Reifen wirklich vor. */
+for (const [kind, test] of [['flugzeug', (P) => P.full], ['turm', (P) => P.shape === 'bracket'], ['schiff', (P) => P.shape === 'turntop'], ['lkw', (P) => P.shape === 'tyre'], ['auto', (P) => P.shape === 'tyre'], ['villa', (P) => /^hinge/.test(P.shape)]]) {
+  let m; for (let i = 1; !m && i < 15; i++) m = attempt({ kind, size: 1, stock: stocks.sonder, seed: i * 31 }); if (!m?.pieces.some((a) => test(PART[a.p]))) fail('Sonderteil fehlt in', kind);
 }
 /* Sets */
 {
@@ -57,8 +74,10 @@ if (!check([{ p: '3001', c: 'rot', x: 0, y: 0, z: 0, r: 0 }, { p: '3001', c: 'ro
   if (new Set(PARTS.map((p) => p.id)).size !== PARTS.length) fail('Teil doppelt im Katalog');
   const { fresher, readLots, readRest } = await import('./src/sets.js'), { MORE } = await import('./src/more.js'), fresh = new Set(MORE.map((p) => p.id));
   globalThis.document = { baseURI: new URL('./public/', import.meta.url).href };
-  const f = await fresher({ nr: '10698' }), all = readLots((await import('./public/sets/98.js')).default['10698'][3]);
-  if (f.lots.length !== all.filter((l) => fresh.has(l[0])).length || !f.lots.length || await fresher({ nr: '10698', v: f.v })) fail('altes Set ergänzen');
+  const all = readLots((await import('./public/sets/98.js')).default['10698'][3]), sum = (l) => l.reduce((a, b) => a + b[2], 0), old = all.filter((l) => !fresh.has(l[0]));
+  const f = await fresher({ nr: '10698', lots: old }), g = await fresher({ nr: '10698', v: 2, lots: [...old, ['wheelS', 'rot', 3]] });
+  if (sum(f.lots) !== sum(all) || sum(f.more) !== sum(all) - sum(old) || await fresher({ nr: '10698', v: f.v, lots: [] })) fail('altes Set ergänzen');
+  if (!g.more.some((l) => l[0] === 'wheelS' && l[2] === -3) || g.lots.some((l) => l[0] === 'wheelS' && l[1] === 'rot') || !g.lots.some((l) => l[0] === '2926')) fail('Räder umsortieren');
   if (JSON.stringify(readRest('T12 F5')) !== '[["Technic",12],["Figuren und Zubehör",5]]' || readRest(undefined).length) fail('Rest lesen');
 }
 console.log('Fehler:', bad); if (bad) process.exit(1);

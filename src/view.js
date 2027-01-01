@@ -27,7 +27,6 @@ function profile(pts, x0, x1) {
 }
 /** Grundriss [x, z] senkrecht hochgezogen. */
 const upright = (pts, y0, h) => at(ro(new T.ExtrudeGeometry(new T.Shape(pts.map(([x, z]) => new T.Vector2(x, -z))), { depth: h - y0, bevelEnabled: false }), -Math.PI / 2), 0, y0, 0);
-const within = (pts, x, z) => { let on = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [a, b] = pts[i], [c, d] = pts[j]; if (b > z !== d > z && x < ((c - a) * (z - b)) / (d - b) + a) on = !on; } return on; };
 const half = (x, from) => Array.from({ length: 11 }, (_, i) => { const a = ((from + i * 18) * Math.PI) / 180; return [x + 0.485 * Math.cos(a), 0.5 + 0.485 * Math.sin(a)]; });
 /** Was vorne (-z) an einem Teil dransitzt. */
 const clasp = (x, y, stand) => [at(stand ? ro(new T.TorusGeometry(0.17, 0.07, 8, 16, 4.6), Math.PI / 2, 0, 0.8) : ro(new T.TorusGeometry(0.17, 0.07, 8, 16, 4.6), 0, Math.PI / 2, 0), x, y, -0.2), bx(x - 0.1, x + 0.1, y - 0.1, y + 0.1, -0.07, 0.05)];
@@ -55,6 +54,8 @@ const END = (w, d, h, end) => {
     case 'hubs': return [at(ro(cy(0, 0, 0, 0.12, w + 0.7, 0.12, 14), 0, 0, -Math.PI / 2), -0.35, y, d / 2)];
     case 'finger': return [rb(m - 0.14, m + 0.14, 0, h, -0.42, 0.05)];
     case 'fingers': return [-0.34, 0.14].map((x) => rb(m + x, m + x + 0.2, 0, h, -0.42, 0.05));
+    case 'left': return [rb(-0.42, 0.05, 0, h, d / 2 - 0.14, d / 2 + 0.14)];
+    case 'lefts': return [-0.34, 0.14].map((z) => rb(-0.42, 0.05, 0, h, d / 2 + z, d / 2 + z + 0.2));
     default: return clasp(m, y);
   }
 };
@@ -77,7 +78,7 @@ const SHAPES = {
   gate: (w, d, h) => [at(ro(profile([[w - G, h], [G, h], [G, 0], [1, 0], ...Array.from({ length: 13 }, (_, i) => { const a = (i / 12) * Math.PI; return [w / 2 - (w / 2 - 1) * Math.cos(a), (h - 0.35) * Math.sin(a)]; }), [w - 1, 0], [w - G, 0]], G, 1 - G), 0, Math.PI / 2), 0, 0, 1), ...nubs(w, d, h)],
   corner: (w, d, h) => [hull([0, 0, 0], [2, 0, 0], [0, 0, 2], [2, 0, 2], [0, 0.2, 0], [2, 0.2, 0], [0, 0.2, 2], [1, h, 1], [2, h, 1], [1, h, 2], [2, h, 2]), nub(1.5, h, 1.5)],
   inverse: (w, d, h) => [profile([[d - 1, 0], [d - G, 0], [d - G, h], [G, h], [G, h - 0.2]], G, w - G), ...nubs(w, d, h)],
-  poly: (w, d, h, P) => [upright(P.poly, P.flat ? 0.05 : 0, h), ...(P.flat ? [] : nubs(w, d, h, (i, j) => [[0.2, 0.2], [0.8, 0.2], [0.8, 0.8], [0.2, 0.8]].every(([a, b]) => within(P.poly, i + a, j + b))))],
+  poly: (w, d, h, P) => [upright(P.poly, P.flat ? 0.05 : 0, h), ...(P.flat ? [] : nubs(w, d, h, (i, j) => P.full.has(`${i},${j}`)))],
   pill: (w, d, h) => [upright([...half(w - 0.5, 270), ...half(0.5, 90)], 0, h), ...nubs(w, d, h)],
   some: (w, d, h, P) => [rb(G, w - G, 0, h, G, d - G), ...nubs(w, d, h, (i, j) => ({ 1: j === d - 1, 2: i === 0 || i === w - 1, 3: j === 1, 4: j === d - 1 || i === 0 || i === w - 1 })[P.some]), ...(P.some === 5 ? [nub(1, h, 1), nub(3, h, 1)] : [])],
   tech: (w, d, h, P) => [...SHAPES.box(w, d, h), ...Array.from({ length: P.hole || w === 1 ? w : w - 1 }, (_, i) => i + (P.hole || w === 1 ? 0.5 : 1)).flatMap((x) => [G, d - G].map((z) => at(new T.TorusGeometry(0.25, 0.05, 8, 20), x, h / 2 + 0.08, z)))],
@@ -91,10 +92,16 @@ const SHAPES = {
   wedgetile: (w, d, h, P) => { const f = (x) => (P.left ? w - x : x); return [hull([f(0), 0, 0], [f(w), 0, 0], [f(0), 0, d], [f(w), 0, d], [f(0), 0.1, 0], [f(w), 0.1, 0], [f(0), 0.1, d], [f(w), h, d])]; },
   ingot: (w, d, h) => [hull([0, 0, 0], [w, 0, 0], [0, 0, d], [w, 0, d], [0.2, h, 0.2], [w - 0.2, h, 0.2], [0.2, h, d - 0.2], [w - 0.2, h, d - 0.2])],
   gem: () => [cy(0.5, 0, 0.5, 0.18, 0.4, 0.48, 8), cy(0.5, 0.4, 0.5, 0.48, 0.25, 0.25, 8)],
-  tyre: (w, d, h) => [at(ro(new T.TorusGeometry(w * 0.34, w * 0.15, 14, 32), Math.PI / 2), w / 2, w * 0.15, d / 2)],
-  hub: (w, d, h) => [at(ro(new T.TorusGeometry(w * 0.3, w * 0.07, 10, 28), Math.PI / 2), w / 2, h, d / 2), cy(w / 2, 0, d / 2, w * 0.3, h * 0.8, w * 0.3, 28), cy(w / 2, h * 0.8, d / 2, w * 0.1, h * 0.25, w * 0.1, 16)],
+  tyre: (w, d, h, P) => { const R = P.rad, t = P.wide, i = P.inner, n = Math.round(R * 14); return [at(new T.LatheGeometry([[i, 0.06], [R - 0.14, 0], [R - 0.04, 0.1], [R - 0.04, t - 0.1], [R - 0.14, t], [i, t - 0.06], [i, 0.06]].map((q) => new T.Vector2(...q)), 40), w / 2, 0, d / 2), ...Array.from({ length: n }, (_, k) => { const g = new T.BoxGeometry(0.08, t * 0.42, 0.1); g.translate(R - 0.03, t * (k % 2 ? 0.27 : 0.73), 0); return at(ro(g, 0, (k / n) * 2 * Math.PI), w / 2, 0, d / 2); })]; },
+  hub: (w, d, h, P) => { const R = P.rad, t = P.wide; return [at(new T.LatheGeometry([[0.12, 0.02], [R * 0.9, 0.02], [R, 0.06], [R, t - 0.04], [R * 0.86, t], [R * 0.8, t - 0.16], [R * 0.3, t - 0.2], [R * 0.26, t - 0.08], [0, t - 0.08]].map((q) => new T.Vector2(...q)), 32), w / 2, 0, d / 2), ...[0, 1, 2, 3, 4].map((k) => { const g = new T.BoxGeometry(R * 0.55, 0.08, 0.12); g.translate(R * 0.53, t - 0.14, 0); return at(ro(g, 0, (k * 2 * Math.PI) / 5), w / 2, 0, d / 2); })]; },
   sides: (w, d, h) => [...SHAPES.box(w, d, h), ...Array.from({ length: w }, (_, i) => i + 0.5).flatMap((x) => (h > 1.5 ? [0.5, 1.5] : [h / 2]).map((y) => at(ro(nub(0, 0, 0), -Math.PI / 2), x, y, G))), at(ro(nub(0, 0, 0), 0, 0, Math.PI / 2), G, h / 2, d / 2)],
-  bracket: (w, d, h, P) => { const y = P.up ? 0 : h - P.wall; return [rb(G, w - G, 0, h, G, d - G), ...nubs(w, d, h), rb(G, w - G, y, y + P.wall, -0.2, G), ...Array.from({ length: w * P.wall }, (_, i) => at(ro(nub(0, 0, 0), -Math.PI / 2), (i % w) + 0.5, y + 0.5 + Math.floor(i / w), -0.2))]; },
+  bracket: (w, d, h, P) => { const y = P.up ? 0 : h - P.wall, n = P.wide ?? w, o = (n - w) / 2; return [rb(G, w - G, 0, h, G, d - G), ...nubs(w, d, h), rb(G - o, w + o - G, y, y + P.wall, -0.2, G), ...Array.from({ length: n * P.wall }, (_, i) => at(ro(nub(0, 0, 0), -Math.PI / 2), (i % n) + 0.5 - o, y + 0.5 + Math.floor(i / n), -0.2))]; },
+  hinge: (w, d, h, P) => SHAPES.clip(w, d, h, P),
+  turnbase: (w, d, h) => [rb(G, w - G, 0, h - 0.1, G, d - G), cy(1, h - 0.1, 1, 0.8, 0.1, 0.8, 32)],
+  turntop: (w, d, h) => [cy(1, 0, 1, 0.97, h, 0.97, 32), ...nubs(w, d, h)],
+  hingebase: (w, d, h) => [rb(G, w - G, 0, h - 0.12, G, d - G), ...[[0.05, 0.35], [w - 0.35, w - 0.05]].map(([a, b]) => at(ro(cy(0, 0, 0, 0.2, b - a, 0.2, 18), 0, 0, -Math.PI / 2), a, h - 0.2, 0.3))],
+  hingetop: (w, d, h) => [rb(G, w - G, 0, h, G, d - G), ...nubs(w, d, h), at(ro(cy(0, 0, 0, 0.17, 1.1, 0.17, 18), 0, 0, -Math.PI / 2), w / 2 - 0.55, 0.17, 0.17)],
+  holder: (w, d, h) => [rb(G, w - G, 0, h, G, d - G), ...nubs(w, d, h), bx(w / 2 - 0.3, w / 2 + 0.3, 0.02, 0.12, G, d - G), at(ro(cy(0, 0, 0, 0.15, d + 0.9, 0.15, 16), Math.PI / 2), w / 2, 0.25, -0.45)],
   panel: (w, d, h, P) => [rb(G, w - G, 0, 0.16, G, d - G), rb(G, w - G, 0.1, h, d - 0.2, d - G), ...(P.ends ? [rb(w - 0.2, w - G, 0.1, h, G, d - G)] : []), ...(P.ends > 1 ? [rb(G, 0.2, 0.1, h, G, d - G)] : []), ...(h > 1.5 ? Array.from({ length: w }, (_, i) => cy(i + 0.5, h - 0.12, d - 0.5, 0.3, 0.32, 0.3, 24)) : [])],
   pane: (w, d, h) => [rb(0.1, w - 0.1, 0, h, 0.4, 0.55), bx(w - 0.3, w - 0.2, h / 2 - 0.1, h / 2 + 0.1, 0.3, 0.4)],
   fence: (w, d, h) => [bx(G, w - G, 0, 0.16, 0.2, 0.8), bx(G, w - G, h - 0.16, h, 0.3, 0.7), ...Array.from({ length: w * 2 + 1 }, (_, i) => bx(G + (i * (w - 0.13)) / (w * 2), 0.1 + (i * (w - 0.13)) / (w * 2), 0.1, h - 0.1, 0.4, 0.6))],
@@ -148,8 +155,9 @@ COLORS_EXTRA.forEach(([k, v]) => (mats[k] = new T.MeshStandardMaterial({ color: 
 const dot = at(new T.CylinderGeometry(0.29, 0.3, 0.19, 14, 1), 0, 0.095, 0), stripe = new T.BoxGeometry(2, 0.02, 0.16);
 /** Lage eines Teils im Raum. Seitlich angesteckte Teile liegen mit dem Rücken an der Wand. */
 function place(o, a) {
-  const [w, d] = size(a.p, a.r), [dx, dz] = a.side ? DIR[a.r] : [0, 0];
-  o.position.set(a.x + w / 2 - dx / 2, a.y * U + (a.side ? 0.6 : 0), a.z + d / 2 - dz / 2);
+  const P = PART[a.p], wheel = a.side && P.rad, [w, d] = wheel ? [P.w, P.d] : size(a.p, a.r), [dx, dz] = a.side ? DIR[a.r] : [0, 0];
+  const out = wheel ? 0.05 : a.at !== undefined ? -0.3 : -0.5; // Abstand nach außen: Achsende, Winkel, Steinwand
+  o.position.set(a.x + w / 2 + dx * out, a.y * U + (wheel ? 0.25 : a.side ? 0.6 : 0), a.z + d / 2 + dz * out);
   o.rotation.set(a.side ? -Math.PI / 2 : 0, -a.r * Math.PI / 2, 0, 'YXZ');
   return o;
 }

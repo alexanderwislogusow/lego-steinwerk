@@ -2,7 +2,7 @@
 // auch in Node. Lage eines Teils: x, z in Noppen, y in Platten, r in
 // Vierteldrehungen. Bei Schrägen zeigt die tiefe Seite nach: 0 -z, 1 +x, 2 +z, 3 -x.
 import { PARTS, PART, ANY, COLORS, isClear } from './catalog.js';
-import { BIG } from './plans.js';
+import { BIG, fix, gear } from './plans.js';
 import { finish, DIR } from './finish.js';
 
 export const size = (p, r) => (r % 2 ? [PART[p].d, PART[p].w] : [PART[p].w, PART[p].d]);
@@ -10,16 +10,29 @@ const k2 = (y, x, z) => `${y}:${x}:${z}`;
 /** Noppen oben, als Mittelpunkte in halben Noppen. */
 export function studs(a) {
   const P = PART[a.p], [w, d] = size(a.p, a.r), out = [];
-  if (a.side) return out;
+  if (a.side || P.flat) return out;
   if (P.shape === 'jumper' || (P.shape === 'cone' && P.w > 1)) return [[a.x * 2 + w, a.z * 2 + d]];
-  if (!['box', 'round', 'roundhole', 'pinbrick', 'slope', 'window', 'axle', 'cone', 'side', 'side2', 'ribbed', 'masonry', 'log', 'gate', 'inverse', 'curvestud', 'tech', 'pill'].includes(P.shape)) return out;
+  if (!['box', 'round', 'roundhole', 'pinbrick', 'slope', 'window', 'axle', 'cone', 'side', 'side2', 'ribbed', 'masonry', 'log', 'gate', 'inverse', 'curvestud', 'tech', 'pill', 'poly', 'bracket', 'hinge', 'hingetop', 'turntop', 'holder'].includes(P.shape)) return out;
   // Bei den hohen Bogensteinen sitzt die Noppe versenkt, darauf wird nichts gebaut.
   if (P.shape === 'curvestud') return P.h !== 3 ? out : backRow(a);
   for (let i = 0; i < w; i++) for (let j = 0; j < d; j++) {
+    if (P.full && !solid(a.p, a.r, i, j)) continue;
     if (P.shape === 'slope' && (P.d > 2 ? !isBack(a, i, j) : [j === 0, i === w - 1, j === d - 1, i === 0][a.r])) continue;
     out.push([(a.x + i) * 2 + 1, (a.z + j) * 2 + 1]);
   }
   return out;
+}
+/** Ist Feld i, j des gedrehten Teils eine ganze Noppe groß? Bei Keilplatten fehlen welche. */
+export function solid(p, r, i, j) {
+  const P = PART[p]; if (!P.full) return true;
+  const [x, z] = [[i, j], [j, P.d - 1 - i], [P.w - 1 - i, P.d - 1 - j], [P.w - 1 - j, i]][r % 4];
+  return P.full.has(`${x},${z}`);
+}
+/** Drehung, die das Teil gespiegelt (x umgekehrt) aussehen lässt. -1, wenn es dafür ein anderes Teil bräuchte. */
+export function mirrored(p, r) {
+  const P = PART[p], [w, d] = size(p, r); if (!P.full) return r % 2 && P.gen !== 'box' ? 4 - r : r;
+  for (let q = 0; q < 4; q++) { const s = size(p, q); let same = s[0] === w; for (let i = 0; i < w && same; i++) for (let j = 0; j < d; j++) same &&= solid(p, r, i, j) === solid(p, q, w - 1 - i, j); if (same) return q; }
+  return -1;
 }
 /** Die Reihe an der hohen Seite, gegenüber von a.r. */
 const isBack = (a, i, j) => { const [w, d] = size(a.p, a.r); return [j === d - 1, i === 0, j === 0, i === w - 1][a.r]; };
@@ -34,7 +47,8 @@ export function feet(a) {
   if (a.side) return out;
   if (P.shape === 'inverse') return backRow(a);
   if (P.shape === 'gate') return [[a.x * 2 + 1, a.z * 2 + 1], [(a.x + w) * 2 - 1, (a.z + d) * 2 - 1]];
-  for (let i = 0; i < w; i++) for (let j = 0; j < d; j++) out.push([(a.x + i) * 2 + 1, (a.z + j) * 2 + 1]);
+  if (P.shape === 'hingetop' || P.shape === 'turntop') return out;
+  for (let i = 0; i < w; i++) for (let j = 0; j < d; j++) if (solid(a.p, a.r, i, j)) out.push([(a.x + i) * 2 + 1, (a.z + j) * 2 + 1]);
   return out;
 }
 /** Alle Noppen und alle Anschlüsse eines Teils als Schlüssel. Seitliche Noppen: Feld davor und Richtung. */
@@ -44,11 +58,56 @@ function plugs(a) {
     const [w, d] = size(a.p, a.r);
     for (const r of P.shape === 'side2' ? [a.r, (a.r + 2) % 4] : [a.r]) for (let i = 0; i < w; i++) for (let j = 0; j < d; j++) if ([j === 0, i === w - 1, j === d - 1, i === 0][r]) o.push(`s${r}:${a.y}:${a.x + i + DIR[r][0]}:${a.z + j + DIR[r][1]}`);
   }
+  if (P.shape === 'bracket') for (const f of faces(a)) o.push(sideKey(f));
+  if (P.shape === 'turnbase' || P.shape === 'hingebase') o.push(joint(a, a.y + P.h));
+  if (P.hub || P.shape === 'axle') for (const h of hubs(a)) o.push(hubKey(P.hub ?? 'rim', h));
+  if (P.shape === 'hub' && a.side) o.push(hubKey(P.fam, a));
   return o;
 }
-const sockets = (a) => (a.side ? [`s${a.r}:${a.y}:${a.x}:${a.z}`] : feet(a).map(([x, z]) => k2(a.y, x, z)));
+/* Gelenke rasten in der Mitte ihrer gemeinsamen Achse ein, nicht an Noppen. */
+function joint(a, y) {
+  const [w, d] = size(a.p, a.r); let X = a.x * 2 + w, Z = a.z * 2 + d;
+  if (PART[a.p].shape === 'hingetop' && PART[a.p].d > 1) { X += DIR[a.r][0]; Z += DIR[a.r][1]; } // greift nur mit der vorderen Reihe
+  return `g${y}:${X}:${Z}:${PART[a.p].shape.startsWith('turn') ? '' : a.r % 2}`;
+}
+/** Felder vor einem Winkel: [x, z] der Wand und wie viele Platten hoch von wo. */
+export function wall(a) {
+  const P = PART[a.p], [w, d] = size(a.p, a.r), n = P.wide ?? P.w, off = (n - P.w) / 2, tall = Math.ceil(2.5 * P.wall), out = [];
+  for (let t = -off; t < P.w + off; t++) out.push(a.r % 2 ? [a.r === 1 ? a.x + w : a.x - 1, a.z + t] : [a.x + t, a.r === 0 ? a.z - 1 : a.z + d]);
+  return { cells: out, y: P.up ? a.y : a.y + 1 - tall, tall };
+}
+/** Die Noppen an der Wand eines Winkels, als Plätze für seitlich angesteckte Teile. */
+export function faces(a) {
+  const P = PART[a.p], out = [];
+  for (const [x, z] of wall(a).cells) for (let i = 0; i < P.wall; i++) out.push({ x, z, r: a.r, y: P.up ? a.y - 0.25 + 2.5 * i : a.y - 1.75 - 2.5 * i, at: a.y, side: true });
+  return out;
+}
+/** Achsenden eines Radhalters: Punkt und Richtung nach außen. */
+export function hubs(a) {
+  const P = PART[a.p], [w, d] = size(a.p, a.r);
+  return [0, 2].map((k) => { const r = (a.r + k) % 4; return { X: a.x + w / 2 + (DIR[r][0] * P.d) / 2, Z: a.z + d / 2 + (DIR[r][1] * P.d) / 2, y: a.y, at: a.y, r, side: true }; });
+}
+const sideKey = (a) => `s${a.r}:${a.y}:${a.x}:${a.z}`;
+const hubKey = (fam, a) => `w${fam}:${a.r}:${a.y}:${a.X ?? a.x + PART[a.p].w / 2}:${a.Z ?? a.z + PART[a.p].d / 2}`;
+const sockets = (a) => { const P = PART[a.p]; return P.shape === 'hingetop' || P.shape === 'turntop' ? [joint(a, a.y)] : a.side && P.rad ? [hubKey(P.shape === 'hub' ? 'w' : P.fam, a)] : stand(a); };
+/** Der Platz, den ein Teil braucht, als Kästen [x0, x1, y0, y1, z0, z1]. */
+export function rooms(a) {
+  const P = PART[a.p], [w, d] = size(a.p, a.r), [dx, dz] = DIR[a.r % 4];
+  // Streifen vor einem Feld, von Abstand p bis q nach außen
+  const strip = (x, z, r, p, q, y0, y1) => { const [ex, ez] = DIR[r], lo = (e) => (e > 0 ? p : e < 0 ? 1 - q : 0), hi = (e) => (e > 0 ? q : e < 0 ? 1 - p : 1); return [x + lo(ex), x + hi(ex), y0, y1, z + lo(ez), z + hi(ez)]; };
+  if (a.side && P.rad) { const X = a.x + P.w / 2, Z = a.z + P.d / 2, p = 0.05, q = 0.05 + P.wide, R = P.rad, y = a.y * 0.4 + 0.25, span = (c, e) => (e ? [c + Math.min(e * p, e * q), c + Math.max(e * p, e * q)] : [c - R, c + R]); return [[...span(X, dx), (y - R) / 0.4, (y + R) / 0.4, ...span(Z, dz)]]; }
+  if (a.side && a.at !== undefined) return [strip(a.x, a.z, a.r, 0.2, 0.65, a.y + 0.25, a.y + 2.75)];
+  const out = [[a.x, a.x + w, a.y, a.y + (a.side ? 3 : P.h), a.z, a.z + d]];
+  if (a.side) return out;
+  if (P.shape === 'bracket') { const W = wall(a), y0 = P.up ? a.y : a.y + 1 - 2.5 * P.wall; for (const [x, z] of W.cells) out.push(strip(x, z, a.r, 0, 0.2, y0, y0 + 2.5 * P.wall)); }
+  if (P.nib !== undefined) out.push(strip(...nib(a), (a.r + P.nib) % 4, 0, 0.42, a.y, a.y + P.h));
+  return out;
+}
+/** Das Feld, in das der Finger einer Gelenkplatte ragt. */
+export function nib(a) { const P = PART[a.p], [w, d] = size(a.p, a.r), r = (a.r + P.nib) % 4; return [r === 1 ? a.x + w : r === 3 ? a.x - 1 : a.x, r === 2 ? a.z + d : r === 0 ? a.z - 1 : a.z]; }
+const stand = (a) => (a.side ? [`s${a.r}:${a.y}:${a.x}:${a.z}`] : feet(a).map(([x, z]) => k2(a.y, x, z)));
 /** Reihenfolge beim Bauen: von unten nach oben, seitlich Angestecktes nach seiner Lage. */
-const level = (a) => a.y + (a.side ? 0.5 : 0);
+const level = (a) => (a.at ?? a.y) + (a.side ? (PART[a.p].shape === 'tyre' ? 0.75 : 0.5) : 0);
 /** Wofür ein Teil im Bestand abgezogen wird. */
 export const stockColor = (a) => (a.any ? ANY : a.c);
 
@@ -106,6 +165,11 @@ class Site {
     const g = this.pieces.map((_, i) => i), find = (i) => { while (g[i] !== i) i = g[i] = g[g[i]]; return i; };
     this.pieces.forEach((a, i) => { for (const j of this.held(a)) g[find(i)] = find(j); });
     return g.map((_, i) => find(i));
+  }
+  /** Steckt Räder und Reifen an alle freien Achsenden von Teil i. */
+  mount(i, ids, role) {
+    for (const h of hubs(this.pieces[i])) for (const p of ids) { const c = this.color(p, p.startsWith('tyre') ? 'reifen' : role); if (!c) return false; const { X, Z, ...b } = h; this.add({ ...b, p, c: c.c, x: X - PART[p].w / 2, z: Z - PART[p].d / 2, ...(c.any && { any: true }) }); }
+    return true;
   }
   held(a) { const s = []; for (const k of sockets(a)) { const i = this.stud.get(k); if (i !== undefined) s.push(i); } return s; }
   /** Setzt ein einzelnes besonderes Teil, wenn es da ist und hält. */
@@ -272,12 +336,8 @@ const PLANS = {
   },
   auto(s, n, rand) {
     const L = [8, 10, 12][n];
-    let y = 0;
-    if (s.left('axle', ANY) + Object.keys(s.stock.axle ?? {}).reduce((a, c) => a + (c === ANY ? 0 : s.left('axle', c)), 0) >= 2 || s.free) {
-      for (const x of [1, L - 3]) { const c = s.color('axle', 'reifen'); s.add({ p: 'axle', c: c.c, x, y: 0, z: 1, r: 0, ...(c.any && { any: true }) }); }
-      y = 1;
-    }
-    for (let i = 0; i < 2; i++, y++) if (!s.fill(y, 1, rect(0, 1, L, 2, { role: 'unten' }))) return 'boden';
+    const lift = gear(s, [1, L - 3], 4); let y = lift ? 1 : 0;
+    for (let i = 0; i < (lift || 2); i++, y++) { const c = rect(0, 1, L, 2, { role: 'unten' }); if (!i && lift) fix(s, c, ['44301', '44302', '44567'], L - 2, y, 1, 'unten', 2); if (!s.fill(y, 1, c)) return 'boden'; }
     for (let i = 0; i <= (n === 2 ? 1 : 0); i++, y += 3) if (!s.layer(y, i ? rect(L - 1, 3, 1, 1, { role: 'bremse' }, rect(L - 1, 0, 1, 1, { role: 'bremse' }, rect(0, 3, 1, 1, { role: 'licht' }, rect(0, 0, 1, 1, { role: 'licht' }, rect(0, 0, L, 4, { role: 'wand' }))))) : rect(0, 0, L, 4, { role: 'wand' }))) return 'wand';
     if (n < 2) for (const z of [0, 3]) { s.extra(['6141', '3024'], 0, y, z, 'licht'); s.extra(['6141', '3024'], L - 1, y, z, 'bremse'); }
     const a = 2 + (rand() < 0.5 && n ? 1 : 0), b = L - 1;
@@ -293,7 +353,10 @@ const PLANS = {
     const roles = ['wand', 'dach', 'rand', 'blume0', 'blume1'];
     if (!s.layer(0, rect(0, 0, 2, 2, { role: 'wand' }), { small: true })) return 'wand';
     y = 3; done = 1;
+    let turned = !s.stock['3680'] || !s.stock['3679'];
     while (done < want) {
+      // Ein Drehteller, und der Kopf lässt sich drehen.
+      if (!turned && done > want / 2) { turned = true; const k = s.pieces.length; if (s.extra(['3680'], 0, y, 0, 'rand') && s.extra(['3679'], 0, y + 1, 0, 'rand')) { y += 2; continue; } s.undo(k); }
       const role = roles[(rand() * roles.length) | 0];
       if (done > 1 && wings < n + 1 && rand() < 0.45) {
         const c = rect(-1, 0, 2, 2, { role, dir: 3 }); rect(1, 0, 2, 2, { role, dir: 1 }, c);
@@ -317,12 +380,11 @@ export const isBig = (kind) => kind in BIG;
 export function check(pieces, stock = null) {
   const bad = [], stud = new Map(), group = pieces.map((_, i) => i), use = {};
   const find = (i) => { while (group[i] !== i) i = group[i] = group[group[i]]; return i; };
-  const room = (a) => { const [w, d] = size(a.p, a.r); return [a.x, a.x + w, a.y, a.y + (a.side ? 3 : PART[a.p].h), a.z, a.z + d]; };
-  const rooms = pieces.map(room);
+  const all = pieces.map(rooms), e = 1e-6, hit = (R, Q) => R[0] < Q[1] - e && Q[0] < R[1] - e && R[2] < Q[3] - e && Q[2] < R[3] - e && R[4] < Q[5] - e && Q[4] < R[5] - e;
+  const nest = (a, i, j) => PART[a.p].shape === 'tyre' && a.side && sockets(a).some((k) => stud.get(k) === j); // der Reifen sitzt auf seiner Felge
   pieces.forEach((a, i) => { for (const k of plugs(a)) stud.set(k, i); });
   pieces.forEach((a, i) => {
-    const R = rooms[i];
-    for (let j = 0; j < i; j++) { const Q = rooms[j]; if (R[0] < Q[1] && Q[0] < R[1] && R[2] < Q[3] && Q[2] < R[3] && R[4] < Q[5] && Q[4] < R[5]) bad.push(`Teil ${i} steckt in Teil ${j}`); }
+    for (let j = 0; j < i; j++) if (all[i].some((R) => all[j].some((Q) => hit(R, Q))) && !nest(a, i, j)) bad.push(`Teil ${i} steckt in Teil ${j}`);
     let on = 0;
     for (const k of sockets(a)) { const j = stud.get(k); if (j === undefined) continue; if (j > i) bad.push(`Teil ${i} kommt vor seiner Stütze`); group[find(i)] = find(j); on++; }
     if ((a.y > 0 || a.side) && !on) bad.push(`Teil ${i} schwebt`);
@@ -354,7 +416,7 @@ const KIND_LOOKS = {
   dino: [{ wand: 'gruen', dach: 'hellgruen' }, { wand: 'mittelblau', dach: 'orange' }, { wand: 'orange', dach: 'dunkelbraun' }, { wand: 'lila', dach: 'rosa' }]
 };
 function look(stock, rand, kind) {
-  const s = { boden: 'gruen', fenster: 'weiss', kamin: 'dunkelgrau', blume0: 'rot', blume1: 'gelb', glas: 'hellblau', reifen: 'schwarz', licht: 'gelb', bremse: 'rot', gelaender: 'weiss', rumpf: 'braun', deck: 'beige', mast: 'dunkelbraun', segel: 'weiss', auge: 'schwarz', ...LOOKS[(rand() * LOOKS.length) | 0], ...(KIND_LOOKS[kind] && KIND_LOOKS[kind][(rand() * KIND_LOOKS[kind].length) | 0]) };
+  const s = { boden: 'gruen', fenster: 'weiss', kamin: 'dunkelgrau', blume0: 'rot', blume1: 'gelb', glas: 'hellblau', reifen: 'schwarz', licht: 'gelb', bremse: 'rot', gelaender: 'weiss', rumpf: 'braun', deck: 'beige', mast: 'dunkelbraun', segel: 'weiss', auge: 'schwarz', felge: 'hellgrau', ...LOOKS[(rand() * LOOKS.length) | 0], ...(KIND_LOOKS[kind] && KIND_LOOKS[kind][(rand() * KIND_LOOKS[kind].length) | 0]) };
   // Hauptfarben danach wählen, wovon wirklich viel da ist.
   const many = (test) => { const n = {}; for (const P of PARTS) if (test(P)) for (const [c, k] of Object.entries(stock[P.id] ?? {})) if (c !== ANY && !isClear(c)) n[c] = (n[c] ?? 0) + k * P.w * P.d; return Object.entries(n).sort((a, b) => b[1] * (0.6 + rand() * 0.4) - a[1] * (0.6 + rand() * 0.4)); };
   const w = many((P) => P.gen === 'box' && P.h === 3)[0], d = many((P) => P.gen === 'slope').find(([c]) => c !== w?.[0]);
@@ -371,7 +433,7 @@ export const setTrace = (f) => (trace = f);
 const FLIP = new Set(['schiff', 'dino']);
 /** Ein Versuch, in Häppchen. null, wenn es mit diesem Zufall nicht klappt. */
 function* tryOnce({ kind, size: n, stock, free, seed }) {
-  const rand = rng(seed), s = new Site(stock, look(stock, rand, kind), !!free, rand); s.big = isBig(kind);
+  const rand = rng(seed), s = new Site(stock, look(stock, rand, kind), !!free, rand); s.big = isBig(kind); s.flip = FLIP.has(kind);
   const run = PLANS[kind](s, n, rand);
   const why = run?.next ? yield* run : run;
   if (why) { trace?.(why, s); return null; }
@@ -383,7 +445,7 @@ function* tryOnce({ kind, size: n, stock, free, seed }) {
   if (g) for (const i of g) count[i] = (count[i] ?? 0) + 1;
   const main = g && +Object.keys(count).sort((a, b) => count[b] - count[a])[0];
   if (g && count[main] < g.length * 0.9) { trace?.('lose ' + Object.values(count).sort((a, b) => b - a).slice(0, 4), s); return null; }
-  const pieces = s.pieces.map((a, i) => [a, i]).filter(([, i]) => !g || g[i] === main).sort(([a, i], [b, j]) => level(a) - level(b) || i - j).map(([{ o, ...a }]) => (FLIP.has(kind) ? { ...a, x: -a.x - size(a.p, a.r)[0], r: a.r % 2 && PART[a.p].gen !== 'box' ? 4 - a.r : a.r } : a));
+  const pieces = s.pieces.map((a, i) => [a, i]).filter(([, i]) => !g || g[i] === main).sort(([a, i], [b, j]) => level(a) - level(b) || i - j).map(([{ o, ...a }]) => (FLIP.has(kind) ? { ...a, x: -a.x - size(a.p, a.r)[0], r: mirrored(a.p, a.r) } : a));
   const bad = check(pieces, free ? null : stock);
   if (bad.length) { trace?.(bad, s); return null; }
   return { kind, size: n, seed, pieces };
@@ -417,6 +479,13 @@ export function steps(pieces, most = 6) {
 }
 
 /* ---------- „Hab ich nicht“ ---------- */
+const JOINT = /^(hingebase|hingetop|turnbase|turntop)$/;
+/** Was ohne dieses Teil keinen Halt mehr hat: Angestecktes und die andere Gelenkhälfte. */
+function partners(pieces, gone) {
+  const out = [], own = new Set(plugs(gone).concat(JOINT.test(PART[gone.p].shape) ? sockets(gone) : []));
+  for (const a of pieces) if (a !== gone && (a.side || JOINT.test(PART[a.p].shape)) && [...sockets(a), ...(/base$/.test(PART[a.p].shape) ? [joint(a, a.y + PART[a.p].h)] : [])].some((k) => own.has(k))) { out.push(a); if (a.side) for (const b of pieces) if (b.side && b !== a && sockets(b).some((k) => plugs(a).includes(k))) out.push(b); }
+  return out;
+}
 /** Ersetzt ein Teil durch eine andere Farbe oder mehrere kleinere Teile.
  *  Der Bestand muss schon berichtigt sein. null, wenn nichts passt. */
 export function replace(pieces, index, stock) {
@@ -433,7 +502,18 @@ export function replace(pieces, index, stock) {
   const same = s.color(gone.p, 'x');
   if (same) { const { any, ...b } = gone; s.add({ ...b, c: same.c, ...(same.any && { any: true }) }); const r = ok(); if (r) return r; s.undo(n); }
   // Zierteile, auf denen nichts sitzt, dürfen notfalls fehlen.
-  const skip = () => { const all = pieces.filter((_, i) => i !== index); return check(all).length ? null : { pieces: all, added: [] }; };
+  const loose = [gone, ...partners(pieces, gone)], others = pieces.filter((a) => !loose.includes(a));
+  const skip = () => (check(others).length ? null : { pieces: others, added: [] });
+  // Ein Gelenk ohne seine andere Hälfte hilft nicht: beide raus, dafür ein Stein oder Platten.
+  if (JOINT.test(P.shape)) {
+    const t = new Site(stock, { x: gone.c }, false, rng(7)), m = others.length, base = loose.reduce((a, b) => (b.y < a.y ? b : a)), [w, d] = size(base.p, base.r), c = rect(base.x, base.z, w, d, { role: 'x' });
+    for (const a of others) t.add(a);
+    if (loose.length === 2 && (PART[base.p].h === 2 ? t.layer(base.y, c, { nodes: 200 }) : t.fill(base.y, 1, c, { nodes: 200 }) && t.fill(base.y + 1, 1, c, { nodes: 200 }))) {
+      const neu = t.pieces.slice(m), all = t.pieces.map((a, i) => [a, i]).sort(([a, i], [b, j]) => level(a) - level(b) || i - j).map(([a]) => a); for (const a of neu) delete a.o;
+      if (!check(all).length) return { pieces: all, added: neu };
+    }
+    return skip();
+  }
   if (gone.side || (P.h !== 1 && P.h !== 3)) return skip();
   const [w, d] = size(gone.p, gone.r), c = rect(gone.x, gone.z, w, d, { role: 'x', ...(P.gen === 'slope' && { dir: gone.r }) });
   const tries = [{}, { noSlope: true }];

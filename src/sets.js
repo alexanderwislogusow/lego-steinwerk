@@ -2,7 +2,7 @@
 import { change, PART, COLORS } from './catalog.js';
 import { MORE } from './more.js';
 /** Hochzählen, wenn neue Teile in den Katalog kommen, dann ergänzen sich eingetragene Sets von selbst. */
-const VERSION = 2, NEW = new Set(MORE.map((p) => p.id));
+const VERSION = 3, SINCE = new Map(MORE.map((p) => [p.id, p.since ?? 2])), WHEELS = ['wheelS', 'tyreS', 'tyreM'];
 /** „10698“, „10698-1“ oder „Nr. 10 698“ wird zu „10698“. */
 export const cleanNr = (t) => { const m = /(\d{2,8})(?:-(\d{1,2}))?$/.exec(t.replace(/\s/g, '')); return m ? m[1] + (m[2] && m[2] !== '1' ? '-' + m[2] : '') : ''; };
 export const readLots = (s) => (s ? s.split(',').map((l) => { const [id, c, n] = l.split(' '); return [id, c, +n]; }).filter(([id, c, n]) => PART[id] && COLORS[c] && n > 0) : []);
@@ -24,7 +24,11 @@ export async function findSet(nr) {
 export async function fresher(set) {
   if (set.v === VERSION) return null;
   const now = await findSet(set.nr); if (!now) return null;
-  return { lots: now.lots.filter(([id]) => NEW.has(id)), rest: now.rest, v: VERSION };
+  const was = set.v ?? 1, more = now.lots.filter(([id]) => SINCE.get(id) > was);
+  // Räder waren in Stand 2 gröber sortiert. Was jetzt genauer heißt, kommt beim alten Namen wieder weg.
+  const keep = set.lots.map(([id, c, n]) => [id, c, was === 2 && WHEELS.includes(id) ? Math.min(n, now.lots.find((l) => l[0] === id && l[1] === c)?.[2] ?? 0) : n]);
+  const less = set.lots.map(([id, c, n], i) => [id, c, keep[i][2] - n]).filter((l) => l[2]);
+  return { more: [...more, ...less], lots: [...keep.filter((l) => l[2]), ...more], rest: now.rest, v: VERSION };
 }
 export const known = (s) => s.lots.reduce((a, l) => a + l[2], 0);
 /** Zählt ein Set dazu (by = 1) oder wieder weg (by = -1). */

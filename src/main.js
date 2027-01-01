@@ -304,12 +304,12 @@ function build(m, back) {
     // Gebautes bleibt Schritt für Schritt, der Rest wird neu aufgeteilt.
     const idx = new Map(m.pieces.map((b, j) => [b, j])), old = st.slice(0, at).map((s) => s);
     const oldPieces = [...before]; let n = 0;
-    const kept = old.map((s) => s.map(() => idx.get(oldPieces[n++])));
+    const kept = old.map((s) => s.map(() => idx.get(oldPieces[n++])).filter((j) => j !== undefined)).filter((s) => s.length); at = kept.length;
     const rest = m.pieces.filter((b) => !before.has(b));
     st = [...kept, ...makeSteps(rest, perStep(m)).map((s) => s.map((j) => idx.get(rest[j])))];
     if (m.id) keep();
     if (at >= st.length) at = st.length - 1;
-    room(); draw(); sound.snap(); toast(!r.added.length ? 'Lass das Teil einfach weg, es ist nur Zierde.' : `Ersetzt durch: ${lots(r.added).map((l) => `${l.list.length}× ${PART[l.p].name}, ${label(l)}`).join(' und ')}.`);
+    room(); draw(); sound.snap(); toast(!r.added.length ? (PART[a.p].rad ? 'Dafür habe ich keinen Ersatz. Bau ohne dieses Rad weiter.' : 'Lass das Teil einfach weg, es ist nur Zierde.') : `Ersetzt durch: ${lots(r.added).map((l) => `${l.list.length}× ${PART[l.p].name}, ${label(l)}`).join(' und ')}.`);
   };
   draw();
 }
@@ -345,9 +345,9 @@ async function freshen() {
   let n = 0;
   for (const s of [...store.sets]) try {
     const f = await fresher(s); if (!f || !store.sets.includes(s) || s.v === f.v) continue;
-    apply(store.stock, f, 1); s.lots.push(...f.lots); s.rest = f.rest; s.v = f.v; n += known(f);
+    apply(store.stock, { lots: f.more }, 1); s.lots = f.lots; s.rest = f.rest; s.v = f.v; n += known({ lots: f.more });
   } catch { /* beim nächsten Start wieder */ }
-  if (!n) return;
+  if (!n) { if (store.sets.length) save(); return; }
   keep(); toast(`Ich kenne jetzt mehr Teile. Aus deinen Sets sind ${many(n, 'Teil', 'Teile')} dazugekommen.`);
   const b = $('.home #parts small'); if (b) b.textContent = many(totalAll(store.stock), 'Teil', 'Teile');
 }

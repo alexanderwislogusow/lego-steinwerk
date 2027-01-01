@@ -1,6 +1,7 @@
 // Große Baupläne. Jeder Plan beschreibt Lagen aus Feldern, der Baukern in
 // engine.js legt daraus echte Steine. h: 3 = Steinlage, 1 = Plattenlage.
-import { size, feet } from './engine.js';
+import { size, feet, solid } from './engine.js';
+import { PART } from './catalog.js';
 const key = (x, z) => `${x},${z}`;
 const xz = (k) => k.split(',').map(Number);
 export const rect = (x0, z0, w, d, v, m = new Map()) => { for (let x = x0; x < x0 + w; x++) for (let z = z0; z < z0 + d; z++) m.set(key(x, z), v); return m; };
@@ -38,10 +39,25 @@ function* close(s, y, cells, more = 1) {
 }
 const count = (s, p) => (s.free ? 99 : Object.keys(s.stock[p] ?? {}).reduce((n, c) => n + s.left(p, c), 0));
 /** Setzt ein besonderes Teil fest in eine Lage und nimmt seine Felder heraus. */
-function fix(s, c, ids, x, y, z, role, r = 0, buy = false) {
+export function fix(s, c, ids, x, y, z, role, r = 0, buy = false) {
   const [w, d] = size(ids[0], r), ks = []; for (let i = 0; i < w; i++) for (let j = 0; j < d; j++) { const k = key(x + i, z + j); if (c.has(k)) ks.push(k); }
   if (ks.length && feet({ p: ids[0], x, y, z, r }).every(([a, b]) => c.has(key((a - 1) / 2, (b - 1) / 2)) && (!y || s.stud.has(`${y}:${a}:${b}`))) && s.extra(ids, x, y, z, role, r, buy)) { ks.forEach((k) => c.delete(k)); return true; }
   return false;
+}
+/** Echte Räder unter ein Fahrzeug. places: x der Achsen, W: Breite. Gibt zurück, wie viele
+ *  Platten hoch der schmale Unterboden sein muss, damit die Reifen frei laufen. 0: keine Räder. */
+export function gear(s, places, W) {
+  const n = places.length, has = (p, k) => count(s, p) >= k, set = (hold, w, t) => (s.stock[hold] || s.free) && has(hold, n) && (!w || has(w, 2 * n)) && has(t, 2 * n), ways = [];
+  for (const [w, t] of [['wheelS', 'tyreM'], ['wheelR', 'tyreR'], ['wheelE', 'tyreE']]) {
+    if (s.free && w !== 'wheelS') continue;
+    if (set('2926', w, t)) ways.push({ hold: '2926', ids: [w, t], d: 4, lift: W > 4 ? 3 : 2 });
+    if (W === 4 && set('4600', w, t)) ways.push({ hold: '4600', ids: [w, t], d: 2, lift: w === 'wheelE' ? 2 : 3 });
+  }
+  if (W === 4 && has('axle', n)) ways.push({ hold: 'axle', ids: s.stock.tyreS && has('tyreS', 2 * n) ? ['tyreS'] : [], d: 2, lift: 2 });
+  if (!ways.length) return 0;
+  const { hold, ids, d, lift } = ways[(s.rand() * ways.length) | 0];
+  places.forEach((x, i) => { const c = s.color(hold, 'reifen'); s.mount(s.add({ p: hold, c: c.c, x: d === 4 && i ? x + 1 : x, y: 0, z: (W - d) / 2, r: 0, ...(c.any && { any: true }) }), ids, 'felge'); });
+  return lift;
 }
 /** Steiles Satteldach über einem 4x4-Turm. */
 function* steep(s, y, x, z) {
@@ -120,7 +136,7 @@ function* villa(s, n, rand) {
       rect(bx, -2, 6, 2, R('rand'), c);
       if (!(y = yield* put(s, y, 1, c))) return 'decke';
       const rail = frame(bx, -2, 6, 2, R('gelaender')); cut(rail, bx + 1, -1, 4, 1); cut(rail, bx, 0, 6, 1);
-      s.extra(['3633'], bx + 1, y, -2, 'gelaender');
+      if (s.extra(['3633'], bx + 1, y, -2, 'gelaender')) cut(rail, bx + 1, -2, 4, 1);
       // Brüstungen gehören zur nächsten Lage, stehen aber frei und werden einzeln gesetzt.
       for (const k of rail.keys()) { const [x, z] = xz(k); if (z === -1) continue; s.extra(['3062', '3005', '6141'], x, y, z, 'gelaender'); }
       if (deck) for (let z = 2; z < 2 + AD; z += 2) s.extra(['3062', '3005', '6141'], left ? ax : ax + AW - 1, y, z, 'gelaender');
@@ -139,11 +155,13 @@ function* villa(s, n, rand) {
 function* lkw(s, n) {
   const [L, W, H] = [[16, 4, 4], [24, 6, 5], [34, 6, 6]][n], C = [5, 6, 7][n], U = R('unten'); let y = 0;
   const places = n === 0 ? [1, 9, 12] : n === 1 ? [1, 13, 18] : [1, 9, 23, 28];
-  const axles = Object.values(s.stock.axle ?? {}).reduce((a, b) => a + b, 0);
-  if (W === 4 && (s.free || axles >= places.length)) { for (const x of places) { const c = s.color('axle', 'reifen'); if (!c) return 'rad'; s.add({ p: 'axle', c: c.c, x, y: 0, z: 1, r: 0, ...(c.any && { any: true }) }); } y = 1; }
+  const lift = gear(s, places, W);
+  if (lift) y = 1;
   else { const c = new Map(), d = W === 6 ? 2 : 1; for (const x of places) for (const z of [0, W - d]) rect(x, z, W === 6 ? 3 : 2, d, R('reifen'), c); if (!(y = yield* put(s, 0, 3, c))) return 'rad'; }
-  const floor = W === 4 && y === 1 ? rect(0, 1, L, 2, U) : rect(0, 0, L, W, U);
-  if (!(y = yield* close(s, y, floor, 1)) || !(y = yield* close(s, y, rect(0, 0, L, W, U), 1))) return 'boden';
+  const floor = lift ? rect(0, 1, L, W - 2, U) : rect(0, 0, L, W, U), low = y + (lift || 1);
+  while (y < low) if (!(y = yield* close(s, y, floor, 1))) return 'boden';
+  const deck = rect(0, 0, L, W, U); fix(s, deck, ['44301', '44302'], L - 2, y, W / 2, 'unten', 2); // Anhängerkupplung
+  if (!(y = yield* close(s, y, deck, 1))) return 'boden';
   const roofAt = [4, 4, 5][n]; let t = y;
   for (let i = 0; i < Math.max(H + 1, roofAt + 1); i++) {
     const c = new Map(), at = t, last = i === H;
@@ -188,8 +206,16 @@ function* schiff(s, n) {
 function* flugzeug(s, n) {
   const [L, S, K] = [[18, 6, 4], [26, 9, 6], [36, 13, 8]][n], a = Math.round(L * 0.36), w = R('wand'); let y = 0;
   const body = (from, to, v, slim = 0) => { const m = new Map(); for (let x = from; x < to; x++) { const near = Math.min(x - from, 9); const in_ = Math.max(slim, near < 1 ? 1 : 0); rect(x, in_, 1, 4 - 2 * in_, v, m); } return m; };
-  const wings = (m, v) => { for (let k = 0; k < S; k++) { const x0 = a + Math.floor(k * 0.6), len = Math.max(2, K - Math.floor((k * (K - 2)) / S)); rect(x0, -1 - k, len, 1, v, m); rect(x0, 4 + k, len, 1, v, m); } return m; };
-  for (let i = 0; i < 2; i++) { const m = wings(body(1, L - 3, R('wand')), R('rand')); for (const [k, v] of m) { const [x] = xz(k); if (v.role === 'wand' && x >= a && x < a + K) m.set(k, R('rand')); } if (!(y = yield* put(s, y, 1, m))) return 'fluegel'; }
+  // Mit Keilplatten 2x2 wird die Vorderkante der Flügel schräg: je zwei Reihen gleich tief, vorne außen die Keilplatte.
+  const slant = ['24299', '24307', '26601'].filter((p) => count(s, p) && s.stock[p]), pair = slant.length > 0, tips = [];
+  if (pair) for (let q = 0; q + 1 < S; q += 2) for (const [z, out] of [[-2 - q, 0], [4 + q, 1]]) {
+    const x = a + Math.floor(q * 0.6), turn = (p) => [0, 1, 2, 3].find((r) => !solid(p, r, 0, out) && [[0, 1 - out], [1, 0], [1, 1]].every(([i, j]) => solid(p, r, i, j)));
+    tips.push({ x, z, out, fit: slant.map((p) => [p, turn(p)]).filter(([, r]) => r !== undefined) });
+  }
+  const wings = (m, v) => { for (let k = 0; k < S; k++) { const q = pair ? k - (k % 2) : k, x0 = a + Math.floor(q * 0.6), len = Math.max(2, K - Math.floor((q * (K - 2)) / S)); rect(x0, -1 - k, len, 1, v, m); rect(x0, 4 + k, len, 1, v, m); } return m; };
+  for (let i = 0; i < 2; i++) { const m = wings(body(1, L - 3, R('wand')), R('rand')); for (const [k, v] of m) { const [x] = xz(k); if (v.role === 'wand' && x >= a && x < a + K) m.set(k, R('rand')); }
+    for (const t of tips) { const k = key(t.x, t.z + t.out); if (!i) { if (t.fit.some(([p]) => count(s, p) > tips.indexOf(t))) { t.on = true; m.delete(k); } } else if (t.on) { m.set(k, R('rand')); if (!t.fit.some(([p, r]) => fix(s, m, [p], t.x, y, t.z, 'rand', r))) m.delete(k); } }
+    if (!(y = yield* put(s, y, 1, m))) return 'fluegel'; }
   // Triebwerke auf den Flügeln
   const eng = new Map(); for (const k of n === 2 ? [3, 8] : [3]) { const x0 = a + Math.floor(k * 0.6); rect(x0, -2 - k, 3, 2, R('unten'), eng); rect(x0, 4 + k, 3, 2, R('unten'), eng); }
   const H = [3, 3, 4][n], end = L;
