@@ -10,7 +10,7 @@ permissions:
 jobs:
   geraet:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 12
     strategy:
       fail-fast: false
       matrix: { lauf: [1, 2, 3, 4] }
@@ -49,6 +49,7 @@ jobs:
         with: { name: "bilder-${{ matrix.lauf }}", path: bilder }
       - name: Kleine Vorschau ins Protokoll
         if: always()
+        continue-on-error: true
         run: |
           pip install -q pillow
           python3 - <<'P'
