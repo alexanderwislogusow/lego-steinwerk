@@ -306,23 +306,31 @@ function prop(rows) {
   }
   return rows;
 }
+/** Steht es ohne Bodenplatte? Der Schwerpunkt muss sicher über der Standfläche liegen. */
+function stands(rows) {
+  let x = 0, z = 0, n = 0; rows.forEach((m, i) => { if (i) for (const k of m.keys()) { const [a, b] = xz(k); x += a + 0.5; z += b + 0.5; n++; } }); if (!n || !rows[1]?.size) return false;
+  const f = [...rows[1].keys()].map(xz), in1 = (v, j) => v / n - Math.min(...f.map((p) => p[j])) > 0.9 && Math.max(...f.map((p) => p[j])) + 1 - v / n > 0.9; return in1(x, 0) && in1(z, 1);
+}
 /** Glättet Stufen mit Schrägsteinen: außen schräg, hinten unter der nächsten Lage eingeklemmt. */
 const SLOPES = [['3037', 4], ['3038', 3], ['3039', 2], ['3040', 1]].filter(([p]) => PARTS.some((q) => q.id === p));
 const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 function smooth(s, i, y, rows, far, solid) {
   const m = rows[i], up = rows[i + 1]; if (!up) return;
   const fits = (x, z, r) => { const k = key(x, z), [dx, dz] = DIRS[r], b = key(x - dx, z - dz), role = m.get(k); return solid.has(k) && solid.has(b) && role === m.get(b) && !far[i].get(k) && !far[i].get(b) && !up.has(k) && up.has(b) && !m.has(key(x + dx, z + dz)) && !SIDES.some(([p, q]) => far[i].get(key(x + p, z + q))) ? role : null; };
+  const had = s.pieces.length, all = new Map(solid), steps = [...solid.keys()].filter((k) => [0, 1, 2, 3].some((r) => fits(...xz(k), r))); let done = 0;
   for (const [p, w] of SLOPES) for (const k of [...solid.keys()]) for (let r = 0; r < 4; r++) {
     const [x, z] = xz(k), side = r % 2 ? [0, 1] : [1, 0], role = fits(x, z, r); if (!role) continue;
     let ok = true; for (let t = 1; ok && t < w; t++) ok = fits(x + side[0] * t, z + side[1] * t, r) === role; if (!ok) continue;
     const c = s.color(p, role); if (!c || (!s.free && apart(c.c, s.scheme[role] ?? role) > 0.12)) continue;
     const a = { p, c: c.c, x: r === 1 ? x - 1 : x, y, z: r === 2 ? z - 1 : z, r, o: role, ...(c.any && { any: true }) }; if (y && !s.held(a).length) continue;
     s.add(a); for (let t = 0; t < w; t++) { const X = x + side[0] * t, Z = z + side[1] * t; solid.delete(key(X, Z)); solid.delete(key(X - DIRS[r][0], Z - DIRS[r][1])); }
-    break;
+    done += w; break;
   }
+  // Nur einzelne Schrägen sähen zackig aus: entweder rundherum oder gar nicht.
+  if (!s.free && done < steps.length * 0.7) { s.undo(had); solid.clear(); for (const [k, v] of all) solid.set(k, v); }
 }
 function* idee(s, n) {
-  const { rows: raw, dots, marks } = voxels(s.idea, [11, 16, 23][n]), total = raw.reduce((a, m) => a + m.size, 0), rows = prop(gather(raw)), far = bear(rows);
+  const { rows: raw, dots, marks } = voxels(s.idea, [11, 16, 23][n] - (s.less = s.free ? 0 : (s.seed % 4) * (n + 1))), total = raw.reduce((a, m) => a + m.size, 0), rows = prop(gather(raw)), far = bear(rows);
   if (!rows.length) return 'leer';
   s.kept = rows.reduce((a, m) => a + m.size, 0) / (total || 1);
   for (const g of marks) { spot(rows, far, g); s.spotted = true; }
@@ -337,8 +345,11 @@ function* idee(s, n) {
     // Eine Farbe für die ganze Platte: die gewünschte, sonst die, von der die meisten flachen Steine da sind.
     const area = {}; for (const P of PARTS) if (P.gen === 'box' && P.h === 1) for (const [c, q] of Object.entries(s.stock[P.id] ?? {})) if (COLORS[c] && !isClear(c)) area[c] = (area[c] ?? 0) + q * P.w * P.d;
     const most = Object.keys(area).sort((a, b) => area[b] - area[a])[0], need = rows[0].size * 2.5;
-    s.base = true; s.scheme.platte = s.free || !most || (area[top] ?? 0) >= need || area[most] < (area[top] ?? 0) * 1.3 ? top : most; for (const k of rows[0].keys()) if (rows[0].get(k) === top) rows[0].set(k, 'platte');
+    // Aus eigenen Steinen wird eine Platte meist bunt. Steht das Modell auch so, bleibt sie weg.
+    if (!s.free && stands(rows)) { for (const k of [...rows[0].keys()]) { if (rows[1].has(k)) rows[0].set(k, rows[1].get(k)); else rows[0].delete(k); } }
+    else { s.base = true; s.scheme.platte = s.free || !most || (area[top] ?? 0) >= need || area[most] < (area[top] ?? 0) * 1.3 ? top : most; for (const k of rows[0].keys()) if (rows[0].get(k) === top) rows[0].set(k, 'platte'); }
   }
+  s.need = new Set(rows.flatMap((m) => [...new Set(m.values())].map((r) => s.scheme[r] ?? r)));
   let y = 0;
   for (let i = 0; i < rows.length; i++) {
     const m = rows[i], lo = rows[i - 1], wide = [...m.keys()].filter((k) => far[i].get(k) > 2).map(xz), flat = !i && [...m.keys()].filter((k) => !rows[1]?.has(k)).length > m.size * 0.25, solid = new Map(), plates = [new Map(), new Map(), new Map()];
@@ -350,7 +361,8 @@ function* idee(s, n) {
       // Eine flache Bodenlage auch, sonst hielte sie nicht zusammen.
       if (flat || wide.some(([a, b]) => Math.max(Math.abs(a - x), Math.abs(b - z)) <= (d ? 3 : 4))) { for (let q = Math.max(0, Math.ceil(d / 2) - 1); q < 3; q++) plates[q].set(k, { role }); continue; }
       if (i && lo.has(k) && rows[i + 1]?.get(k) === role && rows[i + 2]?.get(k) === role && deep(x, z) && !flare(x, z) && !(((x % 6) + 6) % 6 < 2 && ((z % 6) + 6) % 6 < 2)) continue;
-      solid.set(k, { role });
+      const seen = s.free || !rows[i + 1]?.has(k) || (i && !lo.has(k)) || SIDES.some(([p, q]) => !m.has(key(x + p, z + q)));
+      solid.set(k, { role: seen ? role : 'innen' });
     }
     if (s.even && !(s.base && !i)) smooth(s, i, y, rows, far, solid);
     if (solid.size && !(yield* put(s, y, 3, solid))) return 'koerper';
@@ -362,4 +374,10 @@ function* idee(s, n) {
   s.top = y;
 }
 
-export const FIGURES = { motorrad, blume, baum, rakete, roboter, hund, katze, herz, idee };
+/** Fliegenpilz. Klein gibt es ihn von Hand entworfen, größer aus denselben Formen wie eigene Ideen. */
+function* pilz(s, n) {
+  const g = (kind, c, x, y, z, more) => ({ kind, c, x, y, z, ...more }), m = [12, 12];
+  s.idea = [g('zylinder', 'rand', m, [0, 12], m, { r: [4, 2.8] }), g('kugel', 'wand', m, [13, 13], m, { r: [11, 7.5, 11] }), g('zylinder', 'rand', m, [5, 10], m, { r: [3, 3] }), g('punkt', 'rand', m, m, m, { spots: 9, on: 'wand' })];
+  s.even = s.seed % 4 !== 3; return yield* idee(s, n);
+}
+export const FIGURES = { pilz, motorrad, blume, baum, rakete, roboter, hund, katze, herz, idee };

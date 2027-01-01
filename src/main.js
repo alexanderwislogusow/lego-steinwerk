@@ -19,7 +19,7 @@ const $ = (q, el = app) => el.querySelector(q), all = (q, el = app) => [...el.qu
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const many = (n, one, more) => `${n} ${n === 1 ? one : more}`;
 const BACK = '<button class="back" aria-label="Zurück"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4 7 12l8 8"/></svg></button>';
-const TYPES = { haus: 'Haus', turm: 'Turm', auto: 'Auto', totem: 'Totem', villa: 'Großes Haus', burg: 'Burg', lkw: 'Lastwagen', schiff: 'Segelschiff', flugzeug: 'Flugzeug', dino: 'Dinosaurier', motorrad: 'Motorrad', blume: 'Blume', baum: 'Baum', rakete: 'Rakete', roboter: 'Roboter', hund: 'Hund', katze: 'Katze', herz: 'Herz' };
+const TYPES = { haus: 'Haus', turm: 'Turm', auto: 'Auto', totem: 'Totem', villa: 'Großes Haus', burg: 'Burg', lkw: 'Lastwagen', schiff: 'Segelschiff', flugzeug: 'Flugzeug', dino: 'Dinosaurier', motorrad: 'Motorrad', blume: 'Blume', pilz: 'Fliegenpilz', baum: 'Baum', rakete: 'Rakete', roboter: 'Roboter', hund: 'Hund', katze: 'Katze', herz: 'Herz' };
 // Eigener Schriftzug: jeder Buchstabe ist ein Stein.
 const LOGO = `<h1 class="logo" aria-label="Steinwerk">${[...'Steinwerk'].map((l, i) => `<span aria-hidden="true" class="l${i % 4}">${l}</span>`).join('')}</h1>`;
 const cloud = (x, y, s) => `<g transform="translate(${x} ${y}) scale(${s})"><path fill="#cfeafa" d="M0 52h150v-22h-22V12H64v14H34v10H0z"/><path fill="#fff" d="M0 40h150v-22h-22V0H64v14H34v10H0z"/><path fill="#fff" d="M72-6h14v8H72zM100-6h14v8h-14zM8 18h14v8H8z"/></g>`;
@@ -353,7 +353,8 @@ async function polish(idea, old) {
     const r = readIdea(t); if (!r.parts.some((g) => g.kind !== 'punkt')) return say(/passt/i.test(t) ? 'Gemini findet: Das passt so.' : '');
     r.name ||= idea.name; say('Steinwerk baut die verbesserte Fassung.');
     const [m] = await generate({ kind: 'idee', size, stock: store.stock, free, idea: r.parts }, { ms: 6000, stop: () => !here() }); if (!here()) return;
-    if (!m) return say('');
+    // Nur zeigen, was mit den vorhandenen Steinen auch mithält.
+    if (!m || m.kept < 0.85 || (first.match !== undefined && m.off > first.match + 0.05)) return say('Die neue Fassung wäre mit deinen Steinen nicht besser.');
     const { kept, off, ...bare } = m; set.push({ ...bare, title: r.name || first.title, idea: r, text: t, tag: 'Verbessert' }); say('');
     if ($('#mend') || $('#more')) { picks(shown); toast('Gemini hat nachgebessert. Tippe oben auf „Verbessert“.'); }
   } catch { say(''); } finally { if (second === job) second = null; }
@@ -419,16 +420,21 @@ async function invent(idea = null) {
   const pause = new Promise((f) => setTimeout(f, 700));
   if (!idea) r = await generate({ kind, size, stock: store.stock, free, color: hue || undefined, style: style || undefined }, { ms: isBig(kind) ? 12000 : 3000, stop: () => off });
   // Reichen die Steine nicht, wird eine eigene Idee eben kleiner.
-  else for (const n of [big, ...[2, 1, 0].filter((k) => k < big), ...[1, 2].filter((k) => k > big)]) { r = await generate({ kind: 'idee', size: n, stock: store.stock, free, idea: idea.parts }, { ms: 7000, stop: () => off }); if (r.length || off) { size = n; break; } }
+  else for (const n of [big, ...[2, 1, 0].filter((k) => k < big), ...[1, 2].filter((k) => k > big)]) {
+    const t = await generate({ kind: 'idee', size: n, stock: store.stock, free, idea: idea.parts }, { ms: 7000, stop: () => off }); if (off) break;
+    // Gehen in dieser Größe die passenden Farben aus, sieht es eine Nummer kleiner besser aus.
+    if (t.length && (!r.length || t[0].off < r[0].off - 0.06)) { r = t; size = n; }
+    if (r.length && (free || r[0].off < 0.2 || n === 0)) break;
+  }
   await pause;
   if (off) return;
   // Kennt Steinwerk das Motiv selbst, kommt ein eigener Entwurf dazu.
   const own = idea && r.length ? readWish(about || idea.name || '') : null, extra = own?.kind && !own.more ? await generate({ kind: own.kind, size, stock: store.stock, free, color: own.color, style: own.style }, { ms: 2500, want: 1, stop: () => off }) : [];
   if (off) return;
   if (!r.length) { w.remove(); toast(free ? 'Das hat diesmal nicht geklappt. Versuch es noch einmal.' : 'Dafür reichen deine Steine nicht. Nimm eine andere Größe oder „Fehlende aufschreiben“.'); return false; }
-  ideas = (extra.length ? r.slice(0, 2) : r).map(({ kept, off, ...m }) => ({ ...m, title: idea ? idea.name || 'Meine Idee' : TYPES[m.kind], size, ...(idea && { idea, text: answer }) })); for (const { kept, off, ...m } of extra) ideas.push({ ...m, title: TYPES[m.kind], mix: idea, tag: 'Steinwerk' }); sound.hooray(); model(0);
-  if (size !== big) toast(`In ${SIZES[big]} ging es nicht, deshalb ist es jetzt ${SIZES[size]}.`); else if (r[0].kept < 0.85) toast('Ein Teil der Idee hätte nicht gehalten und fehlt deshalb.');
-  else if (size && r[0].off > 0.15) toast('Von der richtigen Farbe fehlen dir Steine. Kleiner wird es einfarbiger.');
+  ideas = (extra.length ? r.slice(0, 2) : r).map(({ kept, off, ...m }) => ({ ...m, ...(idea && { match: off }), title: idea ? idea.name || 'Meine Idee' : TYPES[m.kind], size, ...(idea && { idea, text: answer }) })); for (const { kept, off, ...m } of extra) ideas.push({ ...m, title: TYPES[m.kind], mix: idea, tag: 'Steinwerk' }); sound.hooray(); model(0);
+  if (size !== big) toast(`Für ${SIZES[big]} reichen deine Steine nicht gut, deshalb ist es jetzt ${SIZES[size]}.`); else if (r[0].kept < 0.85) toast('Ein Teil der Idee hätte nicht gehalten und fehlt deshalb.');
+  else if (size && r[0].off > 0.25) toast('Von der richtigen Farbe fehlen dir Steine. Kleiner wird es einfarbiger.');
   return true;
 }
 
@@ -458,7 +464,7 @@ function model(i, saved = null) {
   if (saved) { let sure = false; $('#del').onclick = (e) => { if (!sure) { sure = true; e.target.textContent = 'Wirklich löschen?'; return; } store.saved = store.saved.filter((s) => s !== saved); keep(); savedList(); }; } else {
     const k = $('#keep'), done = () => { k.textContent = 'Gemerkt'; k.disabled = true; };
     if (store.saved.some((s) => s.seed === m.seed && s.pieces === m.pieces)) done();
-    k.onclick = () => { const { idea, mix, tag, text, ...bare } = m, name = m.title, nr = store.saved.filter((s) => s.kind === m.kind && (!idea || s.title.startsWith(name + ' '))).length + 1; store.saved.unshift({ ...bare, id: Date.now(), title: `${name} ${nr}`, shot: still(m.pieces, 320, 240) }); if (save()) { sound.snap(); done(); toast(`Gemerkt als ${name} ${nr}.`); } else { store.saved.shift(); toast('Der Speicher ist voll. Lösch erst ein altes Modell.'); } };
+    k.onclick = () => { const { idea, mix, tag, text, match, ...bare } = m, name = m.title, nr = store.saved.filter((s) => s.kind === m.kind && (!idea || s.title.startsWith(name + ' '))).length + 1; store.saved.unshift({ ...bare, id: Date.now(), title: `${name} ${nr}`, shot: still(m.pieces, 320, 240) }); if (save()) { sound.snap(); done(); toast(`Gemerkt als ${name} ${nr}.`); } else { store.saved.shift(); toast('Der Speicher ist voll. Lösch erst ein altes Modell.'); } };
     $('#more').onclick = () => { sound.click(); second?.abort(); second = null; invent(m.idea ?? m.mix ?? null); };
     if (m.idea) $('#mend').onclick = () => {
       const live = ai.possible() && ai.key();

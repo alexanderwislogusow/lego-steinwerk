@@ -13,7 +13,8 @@ const slab = (x, y, z, n, h = 3) => {
   const B = h === 3 ? { 2: '3003', 3: '3002', 4: '3001', 6: '2456' } : { 2: '3022', 3: '3021', 4: '3020', 6: '3795' };
   const cut = { 2: [[2]], 3: [[3]], 4: [[4], [2, 2]], 5: [[3, 2], [2, 3]], 6: [[6], [4, 2], [2, 4], [3, 3], [2, 2, 2]] }[n];
   const wide = cut.map((l) => { let a = x; return l.map((k) => { const t = [B[k], a, y, z, 0]; a += k; return t; }); });
-  return [...wide, ...row(x, y, z, n, h).slice(0, 3).map((l, i, all) => [...l, ...row(x, y, z + 1, n, h)[(i + 1) % all.length]])];
+  const upright = Array.from({ length: n }, (_, i) => [h === 3 ? '3004' : '3023', x + i, y, z, 1]); // lauter schmale, quer gelegt
+  return [...wide, upright, ...row(x, y, z, n, h).slice(0, 3).map((l, i, all) => [...l, ...row(x, y, z + 1, n, h)[(i + 1) % all.length]])];
 };
 const slabZ = (x, y, z, n, h = 3) => slab(0, y, 0, n, h).map((l) => l.map(([p, a, b, c, r]) => [p, x + c, b, z + a, r ? 0 : 1]));
 
@@ -95,7 +96,18 @@ function blume() {
   out.push(['mitte', [['3941', -1, B + 2, -1, 0]], ...slab(-1, B + 2, -1, 2)], ['?mitte', [['14769', -1, B + 5, -1, 0]], [['4032', -1, B + 5, -1, 0]], ...slab(-1, B + 5, -1, 2, 1)]);
   return out;
 }
-export const HAND = { katze, hund, blume };
+/** Fliegenpilz: runder Hut mit Rand, schräger Schulter und gleichmäßigen Tupfen. */
+function pilz() {
+  const ring = (y, slope) => { // Achteck aus sechs mal sechs Noppen, jedes Teil greift nach innen
+    const o = [], one = (x, z, r, c) => o.push([c, ...(slope ? [[['3040', x, y, z, r]]] : []), ...(r % 2 ? row(x, y, z, 2) : col(x, y, z, 2))]), two = (x, z, r, c) => o.push([c, ...(slope ? [[['3039', x, y, z, r]], [['3040', x, y, z, r], ['3040', x + (r % 2 ? 0 : 1), y, z + (r % 2 ? 1 : 0), r]]] : []), ...slab(x, y, z, 2)]);
+    const front = slope ? 'wand' : 'rand', side = slope ? 'rand' : 'wand';
+    for (const [z, r] of [[0, 0], [4, 2]]) { one(1, z, r, 'wand'); two(2, z, r, front); one(4, z, r, 'wand'); }
+    two(0, 2, 3, side); two(4, 2, 1, side); o.push(['innen', ...slab(2, y, 2, 2)]); return o;
+  };
+  const full = (y) => [[['3031', 1, y, 1, 0]], ...slabZ(1, y, 1, 4, 1).map((l) => [...l, ...slabZ(3, y, 1, 4, 1)[0]])];
+  return [['gras', ...full(0)], ...[1, 4].map((y) => ['rand', [['3941', 2, y, 2, 0]], ...slab(2, y, 2, 2)]), ['rand', ...full(7)], ...ring(8, false), ...ring(11, true), ['wand', ...slabZ(1, 14, 1, 4, 1)], ['wand', ...slabZ(3, 14, 1, 4, 1)], ['rand', [['14769', 2, 15, 2, 0]], [['4032', 2, 15, 2, 0]], [['3069', 2, 15, 2, 0], ['3069', 2, 15, 3, 0]], ...slab(2, 15, 2, 2, 1)]];
+}
+export const HAND = { katze, hund, blume, pilz };
 /** Setzt eine Vorlage. Nimmt für jeden Schritt die Möglichkeit, deren Farben am besten passen. */
 export function build(s, kind, rand, apart) {
   for (const [name, ...ways] of HAND[kind](rand)) {

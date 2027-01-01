@@ -132,6 +132,11 @@ class Site {
   left(p, c) { return (this.stock[p]?.[c] ?? 0) - (this.used.get(p + '|' + c) ?? 0); }
   /** Beste Farbe für ein Teil: gewünschte, dann ungezählte, dann irgendeine. */
   color(p, role) {
+    if (role === 'innen' && !this.free) {
+      // Sieht man nicht: Übriges nehmen und die Farben schonen, die außen gebraucht werden.
+      let best = null, most = -1e6; for (const c in this.stock[p] ?? {}) { const n = this.left(p, c); if (n <= 0) continue; const v = n + (c !== ANY && this.need?.has(c) ? -1e4 : 0) - (c !== ANY && isClear(c) ? 50 : 0); if (v > most) { most = v; best = c; } }
+      return best ? { c: best === ANY ? 'hellgrau' : best, q: most < -5000 ? -3 : 2, ...(best === ANY && { any: true }) } : null;
+    }
     const want = this.scheme[role] ?? 'weiss';
     if (this.left(p, want) > 0) return { c: want, q: 3 };
     if (this.left(p, ANY) > 0) return { c: want, any: true, q: 2.5 };
@@ -199,11 +204,13 @@ class Site {
         if (P.id === opt.not || (P.rare && !this.stock[P.id]) || (P.gen === 'alt' && !opt.alt) || (P.gen === 'slope' && (first.dir === undefined || opt.noSlope))) continue;
         if (!this.free && !this.stock[P.id]) continue;
         const turns = P.gen === 'slope' ? [first.dir] : P.w === P.d ? [0] : [0, 1];
-        let col;
+        const cols = {};
         for (const r of turns) {
           const [w, d] = size(P.id, r);
           for (let x = cx - w + 1; x <= cx; x++) cand: for (let z = cz - d + 1; z <= cz; z++) {
-            for (let i = 0; i < w; i++) for (let j = 0; j < d; j++) { const o = open.get(`${x + i},${z + j}`); if (!o || o.role !== first.role || (P.gen === 'slope' && o.dir !== first.dir)) continue cand; }
+            // Verdeckte Felder passen sich jedem Nachbarn an.
+            let role = first.role;
+            for (let i = 0; i < w; i++) for (let j = 0; j < d; j++) { const o = open.get(`${x + i},${z + j}`); if (o && role === 'innen') role = o.role; if (!o || (o.role !== role && o.role !== 'innen') || (P.gen === 'slope' && o.dir !== first.dir)) continue cand; }
             if (P.gen === 'slope') { // muss die ganze Tiefe der Schräge treffen
               const [ex, ez] = [[x, z - 1], [x + w, z], [x, z + d], [x - 1, z]][r];
               if (cells.has(`${ex},${ez}`)) continue;
@@ -212,9 +219,9 @@ class Site {
             if (y && on.length < Math.ceil((w * d) / 4)) continue;
             if (opt.touch && !feet(a).some(([fx, fz]) => opt.touch.has(`${(fx - 1) / 2},${(fz - 1) / 2}`))) continue;
             if (bridge && new Set(on.map((i) => part[i])).size < 2) continue;
-            col ??= this.color(P.id, first.role) ?? false;
-            if (!col) break cand;
-            a.o = first.role; a.c = col.c; if (col.any) a.any = true;
+            const col = (cols[role] ??= this.color(P.id, role) ?? false);
+            if (!col) continue;
+            a.o = role; a.c = col.c; if (col.any) a.any = true;
             const joins = new Set(on).size - 1 + (part ? 5 * (new Set(on.map((i) => part[i])).size - 1) : 0);
             opts.push([w * d * (opt.small ? 0.1 : 0.9) + joins * 1.7 + col.q + (P.gen === 'slope' ? 9 : P.gen === 'alt' ? 4 : 0) + this.rand() * 2.5, a]);
           }
@@ -426,6 +433,7 @@ const PAINT = {
   roboter: [['hellgrau', 'rot', 'dunkelgrau'], ['blau', 'gelb', 'hellgrau'], ['rot', 'gelb', 'hellgrau'], ['gelb', 'blau', 'dunkelgrau'], ['hellgruen', 'orange', 'dunkelgrau']].map(([wand, dach, rand]) => ({ wand, dach, rand, unten: 'dunkelgrau' })),
   hund: [['hellbraun', 'dunkelbraun', 'weiss'], ['braun', 'dunkelbraun', 'beige'], ['weiss', 'braun', 'beige'], ['beige', 'braun', 'weiss'], ['schwarz', 'hellbraun', 'hellbraun']].map(([wand, dach, rand]) => ({ wand, dach, rand })),
   katze: [['orange', 'hellbraun', 'weiss'], ['hellgrau', 'dunkelgrau', 'weiss'], ['weiss', 'hellgrau', 'beige'], ['schwarz', 'dunkelgrau', 'weiss'], ['beige', 'braun', 'weiss']].map(([wand, dach, rand]) => ({ wand, dach, rand, pupille: 'hellgruen', nase: 'rosa' })),
+  pilz: [{ wand: 'rot', rand: 'weiss', gras: 'gruen', innen: 'rot' }],
   herz: [{ wand: 'rot', rand: 'rosa', unten: 'weiss' }]
 };
 /** Welche Rolle die Hauptfarbe trägt, wenn sich jemand eine Farbe wünscht. */
@@ -460,7 +468,7 @@ export const setTrace = (f) => (trace = f);
 const FLIP = new Set(['schiff', 'dino']);
 /** Ein Versuch, in Häppchen. null, wenn es mit diesem Zufall nicht klappt. */
 function* tryOnce({ kind, size: n, stock, free, seed, color, style, idea }) {
-  const rand = rng(seed), s = new Site(stock, look(stock, rand, kind, color), !!free, rand); s.style = style; s.idea = idea; s.even = !!idea && seed % 4 !== 3; // jeder vierte Versuch ohne Schrägen, falls sie nicht halten
+  const rand = rng(seed), s = new Site(stock, look(stock, rand, kind, color), !!free, rand); s.style = style; s.seed = seed; s.idea = idea; s.even = !!idea && seed % 4 !== 3; // jeder vierte Versuch ohne Schrägen, falls sie nicht halten
   s.pure = kind in FIGURES; // bei kleinen Formen zählt die Farbe mehr als große Steine
   s.big = isBig(kind); s.flip = FLIP.has(kind);
   // Klein gibt es manches von Hand entworfen. Fehlen dafür Steine, springt die freie Form ein.
@@ -480,14 +488,14 @@ function* tryOnce({ kind, size: n, stock, free, seed, color, style, idea }) {
   const bad = check(pieces, free ? null : stock);
   if (bad.length) { trace?.(bad, s); return null; }
   // Wie weit die Farben im Schnitt vom Wunsch weg sind, nach Fläche.
-  let off = 0, area = 0; if (s.pure) for (const a of s.pieces) if (s.scheme[a.o]) { const k = PART[a.p].w * PART[a.p].d * Math.min(3, PART[a.p].h); off += k * apart(a.c, s.scheme[a.o]); area += k; }
-  return { kind, size: n, seed, pieces, ...(s.pure && { off: off / (area || 1) + (s.idea ? 1 - count[main] / g.length : 0) }), ...(s.kept && { kept: (s.kept * count[main]) / g.length }) };
+  let off = 0, area = 0; if (s.pure) for (const a of s.pieces) if (s.scheme[a.o]) { const k = PART[a.p].w * PART[a.p].d * Math.min(3, PART[a.p].h); const d = apart(a.c, s.scheme[a.o]); off += k * (d + (s.idea && d > 0.03 ? 0.25 : 0)); area += k; /* jede falsche Farbe fällt auf */ }
+  return { kind, size: n, seed, pieces, ...(s.pure && { off: off / (area || 1) + (s.idea ? 1 - count[main] / g.length + [0, 0.02, 0.05, 0.14][(s.less ?? 0) / (n + 1)] : 0) }), ...(s.kept && { kept: (s.kept * count[main]) / g.length }) };
 }
 export function attempt(req) { const g = tryOnce(req); for (;;) { const r = g.next(); if (r.done) return r.value; } }
 /** Bis zu want verschiedene Entwürfe. Gibt zwischendurch die Bedienung frei. */
 export async function generate(req, { ms = 2500, want = 3, stop = () => false } = {}) {
   // Bei freien Formen mehr Entwürfe machen und die farblich besten nehmen.
-  const out = [], end = performance.now() + ms, soon = performance.now() + 4000, pool = want > 1 && req.kind in FIGURES ? want * 5 : want;
+  const out = [], end = performance.now() + ms, soon = performance.now() + 4000, pool = want > 1 && req.kind in FIGURES ? want * (req.idea && !req.free ? 10 : 5) : want;
   let run = null, seed = req.seed ?? (Math.random() * 2 ** 31) | 0;
   while (out.length < pool && performance.now() < (out.length < want ? end : Math.min(end, soon)) && !stop()) {
     const until = performance.now() + 25;
