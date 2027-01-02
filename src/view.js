@@ -52,6 +52,12 @@ const END = (w, d, h, end) => {
     case 'nubs': return two.map((x) => at(ro(nub(0, 0, 0), -Math.PI / 2), x, y, G));
     case 'balls': return [-0.25, w + 0.25].map((x) => at(new T.SphereGeometry(0.27, 18, 14), x, y, d / 2));
     case 'endclip': return [at(ro(new T.TorusGeometry(0.22, 0.09, 8, 18, 4.4), Math.PI / 2, 0, 2.4), -0.22, y, d / 2)];
+    case 'lows': return Array.from({ length: w }, (_, i) => at(ro(cy(0, 0, 0, 0.3, 0.3), -Math.PI / 2), i + 0.5, -0.12, 0.12));
+    case 'peg': return [at(ro(cy(0, 0, 0, 0.14, 0.75), -Math.PI / 2), m, y, 0.05)];
+    case 'endball': return [at(new T.SphereGeometry(0.27, 18, 14), -0.25, y, d / 2)];
+    case 'threeballs': return [...END(w, d, h, 'balls'), at(new T.SphereGeometry(0.27, 18, 14), m, y, -0.25)];
+    case 'balltop': return [at(new T.SphereGeometry(0.42, 18, 14), 0.35, h + 0.45, d / 2)];
+    case 'endpin': return [cy(-0.25, 0.2, d / 2, 0.15, h - 0.4), cy(-0.25, h * 0.6, d / 2, 0.27, 0.25), rb(-0.25, 0.05, h * 0.6, h * 0.8, d / 2 - 0.12, d / 2 + 0.12)];
     case 'ball': return [at(new T.SphereGeometry(0.26, 18, 14), m, y, -0.3), ...knob(m, y)];
     case 'socket': return [at(ro(new T.TorusGeometry(0.26, 0.1, 10, 20, 4.4), Math.PI / 2, 0, 0.9), m, y, -0.32)];
     case 'eye': return [at(ro(new T.TorusGeometry(0.28, 0.11, 10, 22), 0, 0, 0), m, y, -0.06), ...loop(m, y)];
@@ -95,6 +101,28 @@ const DECO = {
   beak: () => [hull([0.1, 0.1, 3], [1.9, 0.1, 3], [0.2, 1.6, 2.8], [1.8, 1.6, 2.8], [0.2, 1.5, 1.8], [1.8, 1.5, 1.8], [0.6, 0.2, 0], [1.4, 0.2, 0], [0.7, 0.6, 0.05], [1.3, 0.6, 0.05]), ball(0.28, 1, 1.5, 0.16), ball(1.72, 1, 1.5, 0.16), nub(0.6, 1.58, 2.4), nub(1.4, 1.58, 2.4)],
   rod: () => [tube(0.12, [0, 0.2, M], [1.5, 0.7, M], [3, 0.9, M], [4.5, 0.7, M], [6, 0, M])],
   wing: () => [upright([[0, 0.4], [1.2, 0.2], [3, 0], [5, 0.2], [6, 0.8], [5, 1.3], [4.3, 1.2], [3.7, 1.9], [2.8, 1.7], [2.2, 2.4], [1.4, 2.2], [0.7, 3], [0.3, 1.8]], 0, 0.12), ...[[0.1, 0.5], [6, 0.8], [3.2, 0.05]].map(([x, z]) => at(new T.TorusGeometry(0.22, 0.09, 8, 18).rotateX(Math.PI / 2), x, 0.08, z))],
+  octo: (w, d, h) => [upright([[0.4, G], [w - 0.4, G], [w - G, 0.4], [w - G, d - 0.4], [w - 0.4, d - G], [0.4, d - G], [G, d - 0.4], [G, 0.4]], 0, h), nub(w / 2, h, d / 2)],
+  offset: (w, d, h) => [rb(G, w - G, 0, h, G, d - G), ...Array.from({ length: (w - 1) * d }, (_, i) => nub((i % (w - 1)) + 1, h, Math.floor(i / (w - 1)) + 0.5))],
+  ledge: (w, d, h) => [profile([[G, 0], [d - G, 0], [d - G, h], [d - 1, h], [G, 0.3]], G, w - G), ...nubs(w, d, h, (i, j) => j === d - 1)],
+  ridge: () => [rb(G, 2 - G, 0, 1, G, 1 - G), hull(...[G, 1 - G].flatMap((z) => [[0, 0.3, z], [1.05, 0.3, z], [0.75, 2, z]])), nub(1.5, 1, M)],
+  tent: (w, d, h) => [hull([0, 0, 0], [w, 0, 0], [0, 0, d], [w, 0, d], [0, 0.3, 0], [w, 0.3, 0], [0, 0.3, d], [w, 0.3, d], [0, h, d / 2], [w, h, d / 2])],
+  ramp: (w, d, h, P) => [profile([[G, 0], [d - G, 0], [d - G, h], [G, 0.2]], G, w - G), ...(P.knobs ? [0.5, 1.5].map((z) => at(ro(nub(0, 0, 0), -Math.atan((h - 0.2) * 0.4 / d)), w / 2, 0.2 + ((h - 0.2) * z) / d, z)) : [])],
+  tub: (w, d, h) => [cy(M, 0, M, 0.48, h * 0.5), at(new T.CylinderGeometry(0.48, 0.48, h * 0.5, 20, 1, true, Math.PI / 2, Math.PI), M, h * 0.75, M), at(new T.CylinderGeometry(0.36, 0.36, h * 0.5, 20, 1, false, Math.PI * 0.75, Math.PI / 2), M, h * 0.75, M)],
+  hood: (w, d, h) => [at(new T.SphereGeometry(1, 28, 12, 0, Math.PI * 2, 0, Math.PI / 2).scale(w / 2 - G, h - 0.3, d / 2 - G), w / 2, 0.3, d / 2), at(new T.CylinderGeometry(1, 1, 0.3, 28).scale(w / 2 - G, 1, d / 2 - G), w / 2, 0.15, d / 2)],
+  shell: (w, d, h) => [ball(w / 2, h / 2, M, 1, w / 2, h / 2, 0.5), at(new T.TorusGeometry(1, 0.08, 8, 36).scale(w / 2, h / 2, 1), w / 2, h / 2, M + 0.1)],
+  face: (w, d, h) => [ball(w / 2, h / 2, d / 2, 1, w / 2, h / 2, d / 2), ball(w / 2, h * 0.3, d * 0.1, 1, w * 0.3, h * 0.16, d * 0.2), ...[0.24, 0.76].map((x) => ball(w * x, h * 0.6, d * 0.12, 1, w * 0.09, h * 0.14, d * 0.08))],
+  fork: () => [cy(1, 0, M, 0.15, 0.7), at(ro(cy(0, 0, 0, 0.14, 1.4), 0, 0, -Math.PI / 2), 0.3, 0.75, M), ...[0.4, 1.6].map((x) => at(ro(new T.TorusGeometry(0.28, 0.12, 10, 20, 4.4), 0, Math.PI / 2, 0).rotateX(0.9), x, 1.15, M))],
+  hook: () => [at(ro(cy(0, 0, 0, 0.35, 0.9), 0, 0, -Math.PI / 2 + 0.5), 0, 0.4, M), at(ro(new T.TorusGeometry(0.35, 0.15, 10, 20, 4.4), 0, 0, 2.6), 1, 1.25, M)],
+  joint: () => [cy(M, 0, M, 0.3, 1), cy(M, 0.9, M, 0.2, 0.3), at(ro(cy(0, 0, 0, 0.36, 0.8), Math.PI / 2), M, 1.4, 0.1)],
+  fist: () => [ball(M, 0.4, 0.6, 0.45, 1, 0.9, 1.1), ...[0.25, 0.5, 0.75].map((x) => ball(x, 0.35, 0.1, 0.17, 1, 1.2, 1.6))],
+  needle: (w) => [at(ro(cy(0, 0, 0, 0.17, 0.5), 0, 0, -Math.PI / 2), 0, 0.3, M), at(ro(cy(0, 0, 0, 0.22, w - 0.45, 0.03), 0, 0, -Math.PI / 2), 0.45, 0.3, M)],
+  bent: (w, d, h) => [tube(0.2, [0, 0.2, M], [w * 0.35, 0.25, M], [w * 0.9, h * 0.4 - 0.25, M], [w, h * 0.4 + 0.1, M], [w, h * 0.4 + 0.5, M])],
+  splash: () => [cy(M, 0, 1.5, 0.45, 0.4), nub(M, 0.4, 1.5), ...[-0.6, 0, 0.6].map((x) => hull([M - 0.15, 0, 1.4], [M + 0.15, 0, 1.4], [M - 0.15, 0.3, 1.4], [M + 0.15, 0.3, 1.4], [M + x - 0.2, 0.15, 0.3], [M + x + 0.2, 0.15, 0.3], [M + x, 0.35, 0.3], [M + x * 1.5, 0.25, -0.6]))],
+  tail: () => [tube(0.22, [0.2, 0, M], [0.5, 0.6, M], [1, 1.3, M]), ball(1.05, 1.7, M, 0.6, 1, 1.3, 0.8), ball(0.75, 2.5, M, 0.5, 1, 1.1, 0.8)],
+  ear: (w) => [at(ro(cy(0, 0, 0, 0.3, 0.5, 0.45), 0, 0, -Math.PI / 2), 0, 0.4, M), ball(w * 0.45, 0.4, M, 1, w * 0.4, 0.4, 0.55), at(ro(cy(0, 0, 0, 0.42, w * 0.5, 0.03), 0, 0, -Math.PI / 2), w * 0.55, 0.4, M)],
+  earlet: () => [at(new T.TorusGeometry(0.3, 0.14, 10, 22), M, 0.4, M), hull(...[0.35, 0.65].flatMap((z) => [[0.08, 0.5, z], [0.92, 0.5, z], [0.25, 0.8, z], [0.75, 0.8, z]]), [M, 1.7, M])],
+  collar: (w, d, h) => [cy(w / 2, 0, d / 2, w / 2 - G, h, 1.05, 30), ...[[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]].map(([x, z]) => nub(w / 2 + x, h, d / 2 + z))],
+  bentplate: (w, d, h) => [rb(G, w - G, 0, h, G, d - G), ...nubs(w, d, h), hull(...[G, w - G].flatMap((x) => [[x, 0, 0.1], [x, h, 0.1], [x, -1.2, -1.2], [x, h - 1.2, -1.5]])), ...[0.5, 1.5].flatMap((x) => [0.3, 0.75].map((k) => at(ro(nub(0, 0, 0), -0.65), x, h - 1.2 * k, 0.1 - 1.6 * k)))],
   tree: (w, d, h) => [cy(w / 2, 0, d / 2, 0.95, 0.3), cy(w / 2, 0, d / 2, 0.35, h * 0.5, 0.25), ball(w / 2, h * 0.68, d / 2, 1.75, 1, h * 0.18 / 1.0 / 1.3, 1), ...[[1.1, 0.5, 1], [2.9, 0.55, 1.2], [1.2, 0.52, 2.9], [2.9, 0.48, 2.8]].map(([x, y, z]) => ball(x, h * y, z, 0.95)), ball(w / 2, h * 0.86, d / 2, 0.95)],
   pine: (w, d, h) => [cy(w / 2, 0, d / 2, w * 0.22, h * 0.15), ...[0, 1, 2, 3].map((i) => cy(w / 2, h * (0.1 + i * 0.21), d / 2, (w / 2 - 0.03) * (1 - i * 0.2), h * 0.27, 0.12, 9))],
   bush: (w, d, h) => [cy(1, 0, 1, 0.8, 0.3), ...[0, 1, 2, 3].flatMap((i) => [0, 1, 2, 3, 4].map((k) => { const a = (k * 2 * Math.PI) / 5 + i * 0.6, q = 0.55 - i * 0.1; return ball(1 + Math.cos(a) * q, 0.45 + (i * (h - 0.9)) / 4, 1 + Math.sin(a) * q, 0.42 - i * 0.03); })), ball(1, h - 0.45, 1, 0.45)],
