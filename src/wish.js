@@ -9,7 +9,8 @@ const KINDS = {
   motorrad: 'motorrad motorbike moped bike roller mofa vespa motorroller', blume: 'blume blumchen rose tulpe sonnenblume flower ganseblumchen nelke bluete blute',
   baum: 'baum baumchen tanne tannenbaum weihnachtsbaum christbaum eiche tree apfelbaum fichte', rakete: 'rakete raumschiff weltraumrakete rocket spaceshuttle', roboter: 'roboter robot androide mech',
   pilz: 'pilz pilzchen fliegenpilz gluckspilz mushroom',
-  brummel: 'brummel reisemobil expeditionsmobil expeditionswagen camper',
+  brummel: 'brummel expeditionsmobil expeditionswagen',
+  reisemobil: 'reisemobil camper campingbus campingwagen wohnwagen',
   knubbel: 'knubbel roboterauto roboterwagen roboterfahrzeug robomobil glubschauto',
   hund: 'hund hundchen welpe dog dackel pudel schaferhund wauwau', katze: 'katze katzchen kater cat mieze tiger', herz: 'herz herzchen heart'
 };

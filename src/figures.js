@@ -398,4 +398,13 @@ function* brummel(s, n) {
     q('auge', [9, 15], [5, 6.5], [0, 1]), q('licht', [7, 9], [5, 7], [0, 1]), q('licht', [15, 17], [5, 7], [0, 1]), q('bremse', [7, 9], [5, 7], [23, 24]), q('bremse', [15, 17], [5, 7], [23, 24]), q('kiste', [10, 14], [17, 19], [14, 17]), q('koffer', [10, 14], [17, 19], [19, 22])];
   return yield* idee(s, n);
 }
-export const FIGURES = { pilz, knubbel, brummel, motorrad, blume, baum, rakete, roboter, hund, katze, herz, idee };
+/** Dasselbe Reisemobil als freie Form, für groß oder wenn für die Vorlage Steine fehlen. */
+function* reisemobil(s, n) {
+  const m = (v) => [v, v], q = (c, x, y, z) => ({ kind: 'quader', c, x, y, z }), wheel = (x, z, c, r) => ({ kind: 'rolle', c, x, y: m(1.1), z: m(z), axis: 'x', r: [r, r] });
+  s.idea = [q('dach', [0, 6], [1, 2], [0, 14]), q('wand', [0, 6], [2, 3.2], [0, 14]), q('rand', [1, 5], [2, 2.8], [0, 1]), q('wand', [0, 6], [3.2, 4.2], [1, 14]), q('dach', [0, 1], [3.2, 4.2], [2, 4]), q('dach', [5, 6], [3.2, 4.2], [2, 4]), q('dach', [2, 4], [4.2, 4.6], [2, 4]),
+    ...[2.5, 10.5].flatMap((z) => [wheel([-0.4, 6.4], z, 'reifen', 1.2), wheel([-0.5, 0], z, 'felge', 0.6), wheel([6, 6.5], z, 'felge', 0.6)]),
+    q('wand', [0, 6], [4.2, 6.6], [4, 14]), q('wand', [0, 6], [5.4, 6.6], [13, 15]), q('glas', [1, 5], [4.2, 6.6], [4, 5]), q('glas', [0, 6], [4.2, 6.6], [5, 7]), q('dach', [0, 6], [4.2, 6.6], [8, 9]),
+    q('dach', [0, 6], [6.6, 7.2], [3, 15]), q('dach', [0, 6], [7.2, 8], [3, 4]), q('rand', [0, 1], [7.2, 8.6], [3, 4]), q('rand', [5, 6], [7.2, 8.6], [3, 4]), q('dach', [2, 4], [8, 10], [3, 4]), q('kiste', [1, 5], [7.2, 8.4], [6, 8]), q('kiste', [1, 5], [7.2, 8.4], [9, 11])];
+  return yield* idee(s, n);
+}
+export const FIGURES = { pilz, knubbel, brummel, reisemobil, motorrad, blume, baum, rakete, roboter, hund, katze, herz, idee };

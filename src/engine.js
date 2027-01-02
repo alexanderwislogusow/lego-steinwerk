@@ -442,6 +442,7 @@ const PAINT = {
   pilz: [{ wand: 'rot', rand: 'weiss', gras: 'gruen', innen: 'rot' }],
   knubbel: [['gelb', 'blau'], ['orange', 'dunkelblau'], ['hellblau', 'rot']].map(([wand, dach]) => ({ wand, dach, rand: 'weiss', glas: wand === 'hellblau' ? 'dunkelgrau' : 'hellblau', licht: 'weiss', innen: wand })),
   brummel: [['orange', 'dunkelblau'], ['gelb', 'blau']].map(([wand, dach]) => ({ wand, dach, rand: 'weiss', glas: 'hellblau', licht: 'weiss', innen: wand, kiste: 'hellbraun', koffer: 'rot' })),
+  reisemobil: ['hellgruen'].map((wand) => ({ wand, dach: 'schwarz', rand: 'weiss', glas: 'schwarz', innen: wand, kiste: 'dunkelgrau' })),
   herz: [{ wand: 'rot', rand: 'rosa', unten: 'weiss' }]
 };
 /** Welche Rolle die Hauptfarbe trägt, wenn sich jemand eine Farbe wünscht. */

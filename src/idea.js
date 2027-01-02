@@ -94,11 +94,28 @@ export function readIdea(text) {
     if (kind === 'kugel') { const r = v.r?.[0]; g.r = ['x', 'y', 'z'].map((k) => Math.abs(v['r' + k]?.[0] ?? (flat(k) ? r ?? 0 : (g[k][1] - g[k][0]) / 2))); if (g.r.some((q) => !q)) { bad.push(line); continue; } }
     if (kind === 'quader' && v.h && flat('y')) g.y[1] += v.h[0];
     if (kind === 'zylinder') { if (v.h && flat('y')) g.y[1] += v.h[0]; g.r = v.r ?? (v.rx && [v.rx[0], v.rx[0]]); if (!g.r || flat('y')) { bad.push(line); continue; } if (g.y[0] > g.y[1]) { g.y.reverse(); g.r = [...g.r].reverse(); } g.r = g.r.map(Math.abs); }
-    if (kind === 'rolle') { g.axis = ['x', 'y', 'z'].filter((k) => !flat(k)).sort((a, b) => g[a][1] - g[a][0] - g[b][1] + g[b][0])[0] ?? 'z'; if (!v.r) { bad.push(line); continue; } g.r = [Math.abs(v.r[0]), Math.abs(v.r[1])]; if (flat(g.axis)) { g[g.axis][0]--; g[g.axis][1]++; } }
+    if (kind === 'rolle') { g.axis = ['x', 'y', 'z'].filter((k) => !flat(k)).sort((a, b) => g[a][1] - g[a][0] - g[b][1] + g[b][0])[0] ?? 'z'; if (!v.r) { bad.push(line); continue; } g.r = [Math.abs(v.r[0]), Math.abs(v.r[1])]; if (flat(g.axis)) { g.thin = true; g[g.axis][0]--; g[g.axis][1]++; } }
     if (kind !== 'quader') for (const k of ['x', 'y', 'z']) if (!(kind === 'zylinder' && k === 'y') && !(kind === 'rolle' && k === g.axis)) g[k] = [mid(k), mid(k)];
     if (parts.length < 250) parts.push(g);
   }
-  return { name, parts, bad };
+  return { name, parts: bricks(parts), bad };
+}
+/** Manche Listen zählen Noppen und Platten statt gleicher Maße: Ein Fahrzeug wäre dann höher als lang. Das wird umgerechnet. */
+function bricks(parts) {
+  const wheels = parts.filter((g) => g.kind === 'rolle'), body = parts.filter((g) => g.kind === 'quader'); if (wheels.length < 4 || body.length < 3) return parts;
+  const wide = (l, k) => Math.max(...l.map((g) => g[k][1])) - Math.min(...l.map((g) => g[k][0])), mid = (g, k) => (g[k][0] + g[k][1]) / 2;
+  const side = wide(body, 'x') < wide(body, 'z') ? 'x' : 'z', far = side === 'x' ? 'z' : 'x';
+  // Räder ohne Breite stehen quer zur Fahrtrichtung.
+  for (const g of wheels) if (g.thin && g.axis !== side) { const a = mid(g, side), b = mid(g, far); g[side] = [a - 1, a + 1]; g[far] = [b, b]; g.axis = side; }
+  if (wide(body, 'y') < wide(body, far) * 1.2) return parts;
+  return parts.map((g) => {
+    const o = { ...g, y: g.y.map((v) => v * 0.4) };
+    if (g.kind === 'quader') { o.y = [g.y[0] * 0.4, (g.y[1] + 1) * 0.4]; for (const k of ['x', 'z']) o[k] = [g[k][0] - 0.5, g[k][1] + 0.5]; }
+    if (g.kind === 'kugel') o.r = [g.r[0], g.r[1] * 0.4, g.r[2]];
+    if (g.kind === 'rolle') { const r = Math.min(...g.r, 1.4); o.r = [r, r]; o.y = [r, r]; }
+    if (g.kind === 'zylinder') o.r = g.r.map((r) => Math.max(0.5, r - 0.5));
+    return o;
+  });
 }
 /** Äußere Maße einer Form: [x0, x1, y0, y1, z0, z1] */
 export function bounds(g) {

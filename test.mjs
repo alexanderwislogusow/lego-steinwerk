@@ -77,6 +77,11 @@ for (const [kind, test] of [['flugzeug', (P) => P.full], ['turm', (P) => P.shape
     traktor: '* rolle schwarz x=6 y=6 z=2-5 r=6\n* rolle schwarz x=6 y=6 z=15-18 r=6\n* rolle schwarz x=19 y=4 z=3-6 r=4\n* rolle schwarz x=19 y=4 z=14-17 r=4\n* quader dunkelgrau x=4-21 y=4-7 z=5-15\n* quader grün x=10–23 y=7–12 z=6–14'
   };
   const parts = (t) => readIdea(t).parts;
+  // Listen in Noppen und Platten: Das Fahrzeug bleibt länger als hoch, die Räder stehen quer.
+  { const l = parts('rolle schwarz x=1 y=0 z=3 r=2\nrolle schwarz x=6 y=0 z=3 r=2\nrolle schwarz x=1 y=0 z=11 r=2\nrolle schwarz x=6 y=0 z=11 r=2\nquader schwarz x=1-6 y=0-2 z=3-12\nquader hellgruen x=1-6 y=3-15 z=1-14\nquader schwarz x=1-6 y=16-24 z=4-13');
+    if (l.some((g) => g.kind === 'rolle' && g.axis !== 'x')) fail('Räder liegen quer'); if (Math.max(...l.map((g) => g.y[1])) > 14) fail('Fahrzeug zu hoch');
+    const g = parts('rolle schwarz x=4 y=3 z=2-4 r=3\nrolle schwarz x=20 y=3 z=2-4 r=3\nrolle schwarz x=4 y=3 z=10-12 r=3\nrolle schwarz x=20 y=3 z=10-12 r=3\nquader rot x=0-24 y=3-8 z=2-12\nquader rot x=6-18 y=8-13 z=2-12\nquader blau x=7-17 y=9-12 z=1-3');
+    if (g.some((a) => a.kind === 'rolle' && a.axis !== 'z') || g[4].y[1] !== 8) fail('Auto fälschlich umgerechnet'); }
   // Wenig dazukaufen: richtige Farben, aber deutlich weniger auf der Liste als bei freier Wahl.
   { let few = 0, all = 0; const want = 'zylinder weiss x=12 z=12 y=0-10 r=4\nkugel rot x=12 y=14 z=12 rx=11 ry=8 rz=11';
     const lack = (m) => missing(m.pieces, stocks.kiste).reduce((a, l) => a + l.n, 0);
