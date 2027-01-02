@@ -77,6 +77,15 @@ for (const [kind, test] of [['flugzeug', (P) => P.full], ['turm', (P) => P.shape
     traktor: '* rolle schwarz x=6 y=6 z=2-5 r=6\n* rolle schwarz x=6 y=6 z=15-18 r=6\n* rolle schwarz x=19 y=4 z=3-6 r=4\n* rolle schwarz x=19 y=4 z=14-17 r=4\n* quader dunkelgrau x=4-21 y=4-7 z=5-15\n* quader grün x=10–23 y=7–12 z=6–14'
   };
   const parts = (t) => readIdea(t).parts;
+  // Wenig dazukaufen: richtige Farben, aber deutlich weniger auf der Liste als bei freier Wahl.
+  { let few = 0, all = 0; const want = 'zylinder weiss x=12 z=12 y=0-10 r=4\nkugel rot x=12 y=14 z=12 rx=11 ry=8 rz=11';
+    const lack = (m) => missing(m.pieces, stocks.kiste).reduce((a, l) => a + l.n, 0);
+    for (const kind of ['idee', 'katze', 'hund', 'pilz', 'blume', 'haus', 'auto']) for (const seed of [1, 2, 3, 4]) {
+      const req = { kind, size: 0, stock: stocks.kiste, seed, ...(kind === 'idee' && { idea: parts(want) }) }, a = attempt({ ...req, free: 'few' }), b = attempt({ ...req, free: true });
+      if (a) for (const e of check(a.pieces)) fail('Dazukaufen', kind, e); if (a && b) { few += lack(a); all += lack(b); }
+      const l = attempt({ ...req, stock: {}, free: 'few' }); if (l) for (const e of check(l.pieces)) fail('Dazukaufen leer', kind, e);
+    }
+    console.log('Dazukaufen', few, 'statt', all); if (!few || few > all * 0.75) fail('Dazukaufen spart nicht', few, all); }
   // Tupfen: als eigenes Wort und aus vielen einzelnen Kugeln, immer gleich groß.
   const cap = 'zylinder weiss x=12 z=12 y=0-8 r=3\nkugel rot x=12 y=13 z=12 rx=11 ry=8 rz=11\n', balls = [[12, 21, 12], [7, 17, 6], [17, 18, 7], [4, 13, 12], [20, 13, 13], [12, 15, 4]].map(([x, y, z], i) => `kugel weiss x=${x} y=${y} z=${z} r=${1.5 + (i % 3) * 0.7}`).join('\n');
   if (parts('tupfen weiß auf=rot n=9')[0]?.spots !== 9 || parts('tupfen weiss auf=rot n=9')[0].on !== 'rot' || parts('Tupfen blau')[0]?.c !== 'blau') fail('Tupfen lesen');

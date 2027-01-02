@@ -60,7 +60,7 @@ export function* finish(s, kind) {
   const tint = (p, c, buy, far = 0.6) => {
     if (s.left(p, c) > 0) return { c };
     if (s.left(p, ANY) > 0) return { c, any: true };
-    let best = null, min = s.free ? 0.12 : s.pure ? Math.min(far, 0.2) : far;
+    let best = null, min = s.few ? 0.08 : s.free ? 0.12 : s.pure ? Math.min(far, 0.2) : far;
     for (const k in s.stock[p] ?? {}) if (k !== ANY && COLORS[k] && s.left(p, k) > 0 && isClear(k) === isClear(c)) { const d = apart(k, c); if (d < min) { min = d; best = k; } }
     return best ? { c: best } : s.free && buy ? { c } : null;
   };

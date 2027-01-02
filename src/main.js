@@ -278,15 +278,15 @@ function design() {
   page(`<div class="page"><div class="bar">${BACK}<h2>Neues Modell</h2></div><div class="body"><form class="setbox" id="wishform"><label for="wish">Was willst du bauen?</label><div><input id="wish" type="text" enterkeyhint="go" autocomplete="off" maxlength="80" placeholder="zum Beispiel: großes rotes Motorrad"></div><p id="got" role="status"></p><button type="button" class="flat" id="own">Etwas anderes mit Gemini entwerfen</button></form><h3>Oder such dir etwas aus</h3><div class="pick">${Object.entries(TYPES).map(([k, n]) => `<button data-k="${k}" class="box-${k}"><i hidden></i><img alt=""><b>${n}</b><small></small></button>`).join('')}</div>
   <h3>Wie groß?</h3><div class="seg" id="size">${SIZES.map((s, i) => `<button data-n="${i}">${s[0].toUpperCase() + s.slice(1)}</button>`).join('')}</div>
   <h3>Welche Farbe?</h3><select id="hue" aria-label="Hauptfarbe"><option value="">Egal</option>${Object.entries(COLORS).filter(([c]) => !isClear(c)).map(([c, [n]]) => `<option value="${c}">${n}</option>`).join('')}</select>
-  <h3>Mit welchen Steinen?</h3><div class="seg" id="free"><button data-f="">Nur mit meinen</button><button data-f="1">Fehlende aufschreiben</button></div></div>
+  <h3>Mit welchen Steinen?</h3><div class="seg" id="free"><button data-f="">Nur mit meinen</button><button data-f="few">Wenig dazu­kaufen</button><button data-f="all">Fehlende auf­schreiben</button></div></div>
   <div class="dock"><p id="say"></p><button class="brick red" id="go">Entwerfen</button></div></div>`);
   const fits = {};
   const draw = () => {
     for (const b of all('.pick button')) { const k = b.dataset.k; b.setAttribute('aria-pressed', k === kind); const f = fits[k]; $(':scope > small', b).textContent = !f ? 'wird geprüft' : f.length ? `geht: ${f.map(([i]) => SIZES[i]).join(', ')}` : 'zu wenig Steine'; }
     for (const b of all('#size button')) b.setAttribute('aria-pressed', +b.dataset.n === big);
-    for (const b of all('#free button')) b.setAttribute('aria-pressed', !!b.dataset.f === free);
+    for (const b of all('#free button')) b.setAttribute('aria-pressed', b.dataset.f === (free === true ? 'all' : free || ''));
     const here = fits[kind]?.find(([i]) => i === big);
-    $('#say').textContent = free ? 'Du bekommst eine Liste, was noch fehlt.' : fits[kind] && !here ? `${TYPES[kind]} in ${SIZES[big]}: Dafür reichen deine Steine wahrscheinlich nicht.` : here ? `Nur mit deinen Steinen, etwa ${here[1]} Teile.` : 'Nur mit deinen Steinen.';
+    $('#say').textContent = free === 'few' ? 'Deine Steine zuerst, nur wenige kommen auf die Liste.' : free ? 'Du bekommst eine Liste, was noch fehlt.' : fits[kind] && !here ? `${TYPES[kind]} in ${SIZES[big]}: Dafür reichen deine Steine wahrscheinlich nicht.` : here ? `Nur mit deinen Steinen, etwa ${here[1]} Teile.` : 'Nur mit deinen Steinen.';
   };
   // Der Text stellt nur die Auswahl darunter ein, so sieht man sofort, was verstanden wurde.
   const field = $('#wish'), got = $('#got'); field.value = wish; $('#hue').value = hue; $('#hue').onchange = () => { hue = $('#hue').value; };
@@ -306,7 +306,7 @@ function design() {
   const clear = () => { field.value = wish = got.textContent = style = ''; };
   for (const b of all('.pick button')) b.onclick = () => { sound.click(); clear(); kind = b.dataset.k; picked = true; draw(); };
   for (const b of all('#size button')) b.onclick = () => { sound.click(); big = +b.dataset.n; picked = true; if (wish) got.textContent = ''; draw(); };
-  for (const b of all('#free button')) b.onclick = () => { sound.click(); free = !!b.dataset.f; draw(); };
+  for (const b of all('#free button')) b.onclick = () => { sound.click(); free = b.dataset.f === 'all' || b.dataset.f; draw(); };
   $('#go').onclick = () => { sound.click(); invent(); };
   let gone = false; leave = () => (gone = true);
   draw();
@@ -387,7 +387,7 @@ function gemini() {
   ${live ? '<li hidden>' : '<li>'}<h3>Zu Gemini und zurück</h3><p>Füg den Auftrag bei Gemini ein und schick ihn ab. Ein Bild als Vorlage kannst du mit anhängen. Kopier dann die Antwort.</p><div class="row"><a class="flat" href="https://gemini.google.com/app" target="_blank" rel="noopener noreferrer">Gemini öffnen</a></div></li>
   ${live ? '<li hidden>' : '<li>'}<h3>Antwort einfügen</h3><textarea id="answer" aria-label="Antwort von Gemini" placeholder="Hier lange drücken und „Einfügen“ wählen" spellcheck="false"></textarea><p id="heard" role="status"></p></li></ol>
   <h3>Wie groß?</h3><div class="seg" id="size">${SIZES.map((t, i) => `<button data-n="${i}">${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}</div>
-  <h3>Mit welchen Steinen?</h3><div class="seg" id="free"><button data-f="">Nur mit meinen</button><button data-f="1">Fehlende aufschreiben</button></div>
+  <h3>Mit welchen Steinen?</h3><div class="seg" id="free"><button data-f="">Nur mit meinen</button><button data-f="few">Wenig dazu­kaufen</button><button data-f="all">Fehlende auf­schreiben</button></div>
   ${live ? '<h3>Wie lange nachdenken?</h3><div class="seg" id="deep"><button data-d="">Schnell</button><button data-d="1">Gründlich, dauert länger</button></div>' : ''}</div>
   <div class="dock"><p>${live ? 'Gemini entwirft, Steinwerk baut, Gemini bessert nach.' : 'Gefällt es dir nicht? Sag Gemini, was anders werden soll, und füg die neue Antwort ein.'}</p><button class="brick red" id="go">Entwerfen</button></div></div>`, design);
   const field = $('#about'), box = $('#answer'), heard = $('#heard'); field.value = about; box.value = answer; field.oninput = () => { about = field.value; $('#full').hidden = true; };
@@ -402,9 +402,9 @@ function gemini() {
     sound.click(); const t = order(about, store.stock);
     try { await navigator.clipboard.writeText(t); toast('Auftrag kopiert. Jetzt bei Gemini einfügen.'); } catch { const f = $('#full'); f.value = t; f.hidden = false; f.focus(); f.select(); toast('Markiere den Text und kopiere ihn.'); }
   };
-  const draw = () => { for (const b of all('#size button')) b.setAttribute('aria-pressed', +b.dataset.n === big); for (const b of all('#free button')) b.setAttribute('aria-pressed', !!b.dataset.f === free); for (const b of all('#deep button')) b.setAttribute('aria-pressed', !!b.dataset.d === !!store.deep); };
+  const draw = () => { for (const b of all('#size button')) b.setAttribute('aria-pressed', +b.dataset.n === big); for (const b of all('#free button')) b.setAttribute('aria-pressed', b.dataset.f === (free === true ? 'all' : free || '')); for (const b of all('#deep button')) b.setAttribute('aria-pressed', !!b.dataset.d === !!store.deep); };
   for (const b of all('#size button')) b.onclick = () => { sound.click(); big = +b.dataset.n; draw(); };
-  for (const b of all('#free button')) b.onclick = () => { sound.click(); free = !!b.dataset.f; draw(); };
+  for (const b of all('#free button')) b.onclick = () => { sound.click(); free = b.dataset.f === 'all' || b.dataset.f; draw(); };
   for (const b of all('#deep button')) b.onclick = () => { sound.click(); store.deep = !!b.dataset.d; save(); draw(); };
   $('#go').onclick = () => { sound.click(); if (live) { if (!about.trim()) { toast('Schreib zuerst, was es werden soll.'); return field.focus(); } return direct(order(about, store.stock)); } const r = read(); if (r) return invent(r); if (!answer.trim()) toast('Füg zuerst die Antwort von Gemini ein.'); heard.scrollIntoView({ block: 'center' }); };
   draw();
@@ -431,7 +431,7 @@ async function invent(idea = null) {
   // Kennt Steinwerk das Motiv selbst, kommt ein eigener Entwurf dazu.
   const own = idea && r.length ? readWish(about || idea.name || '') : null, extra = own?.kind && !own.more ? await generate({ kind: own.kind, size, stock: store.stock, free, color: own.color, style: own.style }, { ms: 2500, want: 1, stop: () => off }) : [];
   if (off) return;
-  if (!r.length) { w.remove(); toast(free ? 'Das hat diesmal nicht geklappt. Versuch es noch einmal.' : 'Dafür reichen deine Steine nicht. Nimm eine andere Größe oder „Fehlende aufschreiben“.'); return false; }
+  if (!r.length) { w.remove(); toast(free ? 'Das hat diesmal nicht geklappt. Versuch es noch einmal.' : 'Dafür reichen deine Steine nicht. Nimm eine andere Größe oder „Wenig dazukaufen“.'); return false; }
   ideas = (extra.length ? r.slice(0, 2) : r).map(({ kept, off, ...m }) => ({ ...m, ...(idea && { match: off }), title: idea ? idea.name || 'Meine Idee' : TYPES[m.kind], size, ...(idea && { idea, text: answer }) })); for (const { kept, off, ...m } of extra) ideas.push({ ...m, title: TYPES[m.kind], mix: idea, tag: 'Steinwerk' }); sound.hooray(); model(0);
   if (size !== big) toast(`Für ${SIZES[big]} reichen deine Steine nicht gut, deshalb ist es jetzt ${SIZES[size]}.`); else if (r[0].kept < 0.85) toast('Ein Teil der Idee hätte nicht gehalten und fehlt deshalb.');
   else if (size && r[0].off > 0.25) toast('Von der richtigen Farbe fehlen dir Steine. Kleiner wird es einfarbiger.');

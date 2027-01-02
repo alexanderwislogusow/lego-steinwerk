@@ -113,15 +113,16 @@ export function build(s, kind, rand, apart) {
   for (const [name, ...ways] of HAND[kind](rand)) {
     const maybe = name[0] === '?', role = maybe ? name.slice(1) : name; let best = null, min = 9;
     for (const [i, way] of ways.entries()) {
-      const n = s.pieces.length; let ok = true, bad = 0;
+      const n = s.pieces.length; let ok = true, bad = 0, buy = 0;
       for (const [p, x, y, z, r, more] of way) {
-        const o = more && more !== 'side' ? more : role, c = s.stock[p] || s.free ? s.color(p, o) : null;
+        const o = more && more !== 'side' ? more : role, c = s.stock[p] || s.free || s.few ? s.color(p, o) : null;
         if (!c) { ok = false; break; }
         const a = { p, c: c.c, x, y, z, r, o, ...(c.any && { any: true }), ...(more === 'side' && { side: true }) };
         if ((y > 0 || a.side) && !s.held(a).length) { ok = false; break; }
+        if (c.missing && s.few) buy++;
         bad = Math.max(bad, apart(c.c, s.scheme[o] ?? 'weiss')); s.add(a);
       }
-      const cost = bad * (s.free ? 0 : 1) + i * 0.012;
+      const cost = bad * (s.free ? 0 : 1) + i * 0.012 + buy * 0.08;
       if (ok && cost < min && !(maybe && bad > 0.16)) { min = cost; best = s.pieces.slice(n); }
       s.undo(n);
     }

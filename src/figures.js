@@ -321,7 +321,7 @@ function smooth(s, i, y, rows, far, solid) {
   for (const [p, w] of SLOPES) for (const k of [...solid.keys()]) for (let r = 0; r < 4; r++) {
     const [x, z] = xz(k), side = r % 2 ? [0, 1] : [1, 0], role = fits(x, z, r); if (!role) continue;
     let ok = true; for (let t = 1; ok && t < w; t++) ok = fits(x + side[0] * t, z + side[1] * t, r) === role; if (!ok) continue;
-    const c = s.color(p, role); if (!c || (!s.free && apart(c.c, s.scheme[role] ?? role) > 0.12)) continue;
+    const c = s.color(p, role); if (!c || (s.few && c.missing) || (!s.free && apart(c.c, s.scheme[role] ?? role) > 0.12)) continue;
     const a = { p, c: c.c, x: r === 1 ? x - 1 : x, y, z: r === 2 ? z - 1 : z, r, o: role, ...(c.any && { any: true }) }; if (y && !s.held(a).length) continue;
     s.add(a); for (let t = 0; t < w; t++) { const X = x + side[0] * t, Z = z + side[1] * t; solid.delete(key(X, Z)); solid.delete(key(X - DIRS[r][0], Z - DIRS[r][1])); }
     done += w; break;
@@ -330,7 +330,7 @@ function smooth(s, i, y, rows, far, solid) {
   if (!s.free && done < steps.length * 0.7) { s.undo(had); solid.clear(); for (const [k, v] of all) solid.set(k, v); }
 }
 function* idee(s, n) {
-  const { rows: raw, dots, marks } = voxels(s.idea, [11, 16, 23][n] - (s.less = s.free ? 0 : (s.seed % 4) * (n + 1))), total = raw.reduce((a, m) => a + m.size, 0), rows = prop(gather(raw)), far = bear(rows);
+  const { rows: raw, dots, marks } = voxels(s.idea, [11, 16, 23][n] - (s.less = s.free ? 0 : (s.seed % (s.few ? 2 : 4)) * (n + 1))), total = raw.reduce((a, m) => a + m.size, 0), rows = prop(gather(raw)), far = bear(rows);
   if (!rows.length) return 'leer';
   s.kept = rows.reduce((a, m) => a + m.size, 0) / (total || 1);
   for (const g of marks) { spot(rows, far, g); s.spotted = true; }

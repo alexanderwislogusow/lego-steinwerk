@@ -135,11 +135,17 @@ class Site {
     if (role === 'innen' && !this.free) {
       // Sieht man nicht: Übriges nehmen und die Farben schonen, die außen gebraucht werden.
       let best = null, most = -1e6; for (const c in this.stock[p] ?? {}) { const n = this.left(p, c); if (n <= 0) continue; const v = n + (c !== ANY && this.need?.has(c) ? -1e4 : 0) - (c !== ANY && isClear(c) ? 50 : 0); if (v > most) { most = v; best = c; } }
+      if (!best && this.few) return { c: 'hellgrau', q: -6, missing: true };
       return best ? { c: best === ANY ? 'hellgrau' : best, q: most < -5000 ? -3 : 2, ...(best === ANY && { any: true }) } : null;
     }
     const want = this.scheme[role] ?? 'weiss';
     if (this.left(p, want) > 0) return { c: want, q: 3 };
     if (this.left(p, ANY) > 0) return { c: want, any: true, q: 2.5 };
+    if (this.few) {
+      // Wenig dazukaufen: was fast gleich aussieht, reicht. Sonst kommt das Teil in der richtigen Farbe auf die Liste.
+      let own = null, min = 0.08; for (const c in this.stock[p] ?? {}) if (c !== ANY && this.left(p, c) > 0) { const d = apart(c, want); if (d < min) { min = d; own = c; } }
+      return own ? { c: own, q: 2 } : { c: want, q: PART[p].w * PART[p].d > 8 ? -11 : -7, missing: true };
+    }
     let best = null, most = 0;
     if (this.big) {
       // Große Modelle sollen aus einem Guss wirken: die ähnlichste Farbe, die noch da ist.
@@ -202,7 +208,7 @@ class Site {
       const first = open.get(`${cx},${cz}`), opts = [];
       for (const P of GEN[h]) {
         if (P.id === opt.not || (P.rare && !this.stock[P.id]) || (P.gen === 'alt' && !opt.alt) || (P.gen === 'slope' && (first.dir === undefined || opt.noSlope))) continue;
-        if (!this.free && !this.stock[P.id]) continue;
+        if (!this.free && !this.stock[P.id] && !(this.few && !P.rare)) continue;
         const turns = P.gen === 'slope' ? [first.dir] : P.w === P.d ? [0] : [0, 1];
         const cols = {};
         for (const r of turns) {
@@ -468,7 +474,10 @@ export const setTrace = (f) => (trace = f);
 const FLIP = new Set(['schiff', 'dino']);
 /** Ein Versuch, in Häppchen. null, wenn es mit diesem Zufall nicht klappt. */
 function* tryOnce({ kind, size: n, stock, free, seed, color, style, idea }) {
-  const rand = rng(seed), s = new Site(stock, look(stock, rand, kind, color), !!free, rand); s.style = style; s.seed = seed; s.idea = idea; s.even = !!idea && seed % 4 !== 3; // jeder vierte Versuch ohne Schrägen, falls sie nicht halten
+  // free: true nimmt jede Farbe, 'few' eigene Steine und kauft nur das Nötigste dazu.
+  // Haus, Turm, Auto und Totem dürfen bunt sein und kommen schon so mit fast nur eigenen Steinen aus.
+  const few = free === 'few' && (isBig(kind) || kind in FIGURES); free = free === 'few' ? !few : free;
+  const rand = rng(seed), s = new Site(stock, look(stock, rand, kind, color), !!free, rand); s.few = few; s.style = style; s.seed = seed; s.idea = idea; s.even = !!idea && seed % 4 !== 3; // jeder vierte Versuch ohne Schrägen, falls sie nicht halten
   s.pure = kind in FIGURES; // bei kleinen Formen zählt die Farbe mehr als große Steine
   s.big = isBig(kind); s.flip = FLIP.has(kind);
   // Klein gibt es manches von Hand entworfen. Fehlen dafür Steine, springt die freie Form ein.
@@ -485,24 +494,26 @@ function* tryOnce({ kind, size: n, stock, free, seed, color, style, idea }) {
   const main = g && +Object.keys(count).sort((a, b) => count[b] - count[a])[0];
   if (g && count[main] < g.length * (s.idea ? 0.75 : 0.9)) { trace?.('lose ' + Object.values(count).sort((a, b) => b - a).slice(0, 4), s); return null; }
   const pieces = s.pieces.map((a, i) => [a, i]).filter(([, i]) => !g || g[i] === main).sort(([a, i], [b, j]) => level(a) - level(b) || i - j).map(([{ o, ...a }]) => (FLIP.has(kind) ? { ...a, x: -a.x - size(a.p, a.r)[0], r: mirrored(a.p, a.r) } : a));
-  const bad = check(pieces, free ? null : stock);
+  const bad = check(pieces, free || few ? null : stock);
   if (bad.length) { trace?.(bad, s); return null; }
   // Wie weit die Farben im Schnitt vom Wunsch weg sind, nach Fläche.
   let off = 0, area = 0; if (s.pure) for (const a of s.pieces) if (s.scheme[a.o]) { const k = PART[a.p].w * PART[a.p].d * Math.min(3, PART[a.p].h); const d = apart(a.c, s.scheme[a.o]); off += k * (d + (s.idea && d > 0.03 ? 0.25 : 0)); area += k; /* jede falsche Farbe fällt auf */ }
-  return { kind, size: n, seed, pieces, ...(s.pure && { off: off / (area || 1) + (s.idea ? 1 - count[main] / g.length + [0, 0.02, 0.05, 0.14][(s.less ?? 0) / (n + 1)] : 0) }), ...(s.kept && { kept: (s.kept * count[main]) / g.length }) };
+  return { kind, size: n, seed, pieces, ...(few && { buy: missing(pieces, stock).reduce((a, m) => a + m.n, 0) }), ...(s.pure && { off: off / (area || 1) + (s.idea ? 1 - count[main] / g.length + [0, 0.02, 0.05, 0.14][(s.less ?? 0) / (n + 1)] : 0) }), ...(s.kept && { kept: (s.kept * count[main]) / g.length }) };
 }
 export function attempt(req) { const g = tryOnce(req); for (;;) { const r = g.next(); if (r.done) return r.value; } }
 /** Bis zu want verschiedene Entwürfe. Gibt zwischendurch die Bedienung frei. */
 export async function generate(req, { ms = 2500, want = 3, stop = () => false } = {}) {
   // Bei freien Formen mehr Entwürfe machen und die farblich besten nehmen.
-  const out = [], end = performance.now() + ms, soon = performance.now() + 4000, pool = want > 1 && req.kind in FIGURES ? want * (req.idea && !req.free ? 10 : 5) : want;
+  const out = [], end = performance.now() + ms, soon = performance.now() + 4000, few = req.free === 'few', pool = few ? (isBig(req.kind) ? want : 24) : want > 1 && req.kind in FIGURES ? want * (req.idea && !req.free ? 10 : 5) : want;
   let run = null, seed = req.seed ?? (Math.random() * 2 ** 31) | 0;
   while (out.length < pool && performance.now() < (out.length < want ? end : Math.min(end, soon)) && !stop()) {
     const until = performance.now() + 25;
     while (performance.now() < until && out.length < pool) { run ??= tryOnce({ ...req, seed: seed++ }); const r = run.next(); if (r.done) { run = null; if (r.value) out.push(r.value); } }
     await new Promise((r) => setTimeout(r));
   }
-  return out.sort((a, b) => (a.off ?? 0) - (b.off ?? 0)).slice(0, want).map(({ off, ...m }) => (m.kind === 'idee' ? { ...m, off } : m));
+  // Beim Dazukaufen zählt zuerst, wie wenig gekauft werden muss.
+  const rate = (m) => (few ? (m.buy ?? missing(m.pieces, req.stock).reduce((a, l) => a + l.n, 0)) / m.pieces.length : 0) + (m.off ?? 0);
+  return out.sort((a, b) => rate(a) - rate(b)).slice(0, want).map(({ off, buy, ...m }) => (m.kind === 'idee' ? { ...m, off } : m));
 }
 
 /* ---------- Anleitung ---------- */
