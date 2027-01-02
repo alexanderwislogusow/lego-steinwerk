@@ -520,7 +520,7 @@ function* tryOnce({ kind, size: n, stock, free, seed, color, style, idea, specia
   if (bad.length) { trace?.(bad, s); return null; }
   // Wie weit die Farben im Schnitt vom Wunsch weg sind, nach Fläche.
   let off = 0, area = 0; if (s.pure) for (const a of s.pieces) if (s.scheme[a.o]) { const k = PART[a.p].w * PART[a.p].d * Math.min(3, PART[a.p].h); const d = apart(a.c, s.scheme[a.o]); off += k * (d + (s.idea && d > 0.03 ? 0.25 : 0)); area += k; /* jede falsche Farbe fällt auf */ }
-  return { kind, size: n, seed, pieces, ...(few && { buy: missing(pieces, stock).reduce((a, m) => a + (PART[m.p].extra ? 0 : m.n), 0) }), ...(s.pure && { off: off / (area || 1) + (s.idea ? 1 - count[main] / g.length + [0, 0.02, 0.05, 0.14][(s.less ?? 0) / (n + 1)] : 0) }), ...(s.kept && { kept: (s.kept * count[main]) / g.length }) };
+  return { kind, size: n, seed, pieces, ...(few && { buy: missing(pieces, stock).reduce((a, m) => a + (PART[m.p].extra ? 0 : m.n), 0) }), ...(s.pure && { off: off / (area || 1) + (s.bare ? 1 : 0) + (s.idea ? 1 - count[main] / g.length + [0, 0.02, 0.05, 0.14][(s.less ?? 0) / (n + 1)] : 0) }), ...(s.kept && { kept: (s.kept * count[main]) / g.length }) };
 }
 export function attempt(req) { const g = tryOnce(req); for (;;) { const r = g.next(); if (r.done) return r.value; } }
 /** Bis zu want verschiedene Entwürfe. Gibt zwischendurch die Bedienung frei. */

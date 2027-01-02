@@ -47,3 +47,9 @@ npm run build
 `node test.mjs burg,dino` prüft nur einzelne Modellarten.
 
 Verwendet three.js (MIT) und die Schrift Rubik (SIL Open Font License).
+
+Sets von MEGA stehen in `src/mega.js`. Die Mengen stammen von der Teileseite im Bauheft, die Bilder der Teile sind selbst gezeichnet.
+
+## Passende Sets
+
+Fehlen einem Modell Teile, schlägt `src/advise.js` Sets vor, einzeln und zusammen (höchstens vier). Grundlage ist `public/sets/where.js`: zu jedem baubaren Teil in jeder Farbe die Sets, in denen es steckt. Die Datei entsteht mit `node tools/where.mjs`, nach `tools/sets.mjs` läuft das von selbst.

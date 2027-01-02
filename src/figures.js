@@ -1,7 +1,7 @@
 // Freie Formen: Ein Modell wird als Körper aus Kugeln, Scheiben und Quadern
 // beschrieben, in Lagen von einem Stein Höhe. shape() legt daraus Steine.
 // x, z in Noppen, i in Lagen. Vorn ist -z, seitlich gesehene Modelle schauen nach -x.
-import { put } from './plans.js';
+import { put, wagen } from './plans.js';
 import { size, apart } from './engine.js';
 import { PARTS, PART, COLORS, isClear } from './catalog.js';
 import { bounds } from './idea.js';
@@ -382,6 +382,7 @@ function* pilz(s, n) {
 }
 /** Knubbel, der Roboterwagen, in größer. */
 function* knubbel(s, n) {
+  if (yield* wagen(s, n, 'knubbel')) return;
   const g = (kind, c, x, y, z, more) => ({ kind, c, x, y, z, ...more }), m = (v) => [v, v], q = (c, x, y, z) => g('quader', c, x, y, z), wheel = (x, z, c, r) => g('rolle', c, x, m(3.5), m(z), { axis: 'x', r: [r, r] });
   s.idea = [q('dach', [3, 21], [3, 6], [0, 24]), q('wand', [3, 21], [6, 11], [0, 24]), q('wand', [3, 21], [11, 16], [6, 24]), q('glas', [5, 19], [11, 15], [6, 7]), q('glas', [3, 21], [11, 15], [8, 14]),
     ...[5, 19].flatMap((z) => [wheel([1, 23], z, 'reifen', 3.5), wheel([0, 1], z, 'felge', 1.7), wheel([23, 24], z, 'felge', 1.7)]),
@@ -391,6 +392,7 @@ function* knubbel(s, n) {
 }
 /** Brummel, das Reisemobil, als freie Form für groß oder wenn für die Vorlage Steine fehlen. */
 function* brummel(s, n) {
+  if (yield* wagen(s, n, 'brummel')) return;
   const g = (kind, c, x, y, z, more) => ({ kind, c, x, y, z, ...more }), m = (v) => [v, v], q = (c, x, y, z) => g('quader', c, x, y, z), wheel = (x, z, c, r) => g('rolle', c, x, m(2.6), m(z), { axis: 'x', r: [r, r] });
   s.idea = [q('dach', [7, 17], [2, 4], [0, 24]), q('wand', [7, 17], [4, 8], [0, 24]), q('wand', [7, 17], [8, 13], [6, 24]), q('wand', [7, 17], [13, 16], [12, 24]), q('wand', [9, 15], [16, 17], [12, 24]), q('dach', [7, 17], [9, 10.5], [12, 24]), q('glas', [8.5, 15.5], [9, 12.5], [6, 7]), q('glas', [7, 17], [9, 12.5], [8, 11]),
     ...[4, 19].flatMap((z) => [wheel([6, 18], z, 'reifen', 2.6), wheel([5, 6], z, 'felge', 1.3), wheel([18, 19], z, 'felge', 1.3)]),
@@ -400,6 +402,7 @@ function* brummel(s, n) {
 }
 /** Dasselbe Reisemobil als freie Form, für groß oder wenn für die Vorlage Steine fehlen. */
 function* reisemobil(s, n) {
+  if (yield* wagen(s, n, 'reisemobil')) return;
   const m = (v) => [v, v], q = (c, x, y, z) => ({ kind: 'quader', c, x, y, z }), wheel = (x, z, c, r) => ({ kind: 'rolle', c, x, y: m(1.1), z: m(z), axis: 'x', r: [r, r] });
   s.idea = [q('unten', [0, 6], [1, 2], [0, 14]), q('wand', [0, 6], [2, 4.2], [0, 14]), q('wand', [0, 6], [4.2, 4.6], [2, 14]), q('unten', [2, 4], [2, 3.2], [0, 1]), q('rand', [0, 2], [2, 3.4], [0, 1]), q('rand', [4, 6], [2, 3.4], [0, 1]), q('auge', [1, 2], [2.2, 3.2], [-0.1, 0.6]), q('auge', [4, 5], [2.2, 3.2], [-0.1, 0.6]),
     ...[2.5, 10.5].flatMap((z) => [wheel([-0.4, 6.4], z, 'reifen', 1.2), wheel([-0.5, 0], z, 'felge', 0.6), wheel([6, 6.5], z, 'felge', 0.6)]),
@@ -409,6 +412,7 @@ function* reisemobil(s, n) {
 }
 /** Der Kamerawagen als freie Form, wenn für die Vorlage Steine fehlen. */
 function* kamerawagen(s, n) {
+  if (yield* wagen(s, n, 'kamerawagen')) return;
   const k = (v) => v.map((a) => a * 1.34), m = (v) => [v, v], q = (c, x, y, z) => ({ kind: 'quader', c, x: k(x), y: k(y), z: k(z) }), wheel = (x, z, c, r) => ({ kind: 'rolle', c, x: k(x), y: k(m(1.7)), z: k(m(z)), axis: 'x', r: k([r, r]) });
   s.idea = [q('dach', [0, 6], [1.2, 2], [0, 15]), q('wand', [0, 6], [2, 4.4], [0, 15]), q('wand', [0, 6], [4.4, 7.4], [4, 15]), q('wand', [0, 6], [7.4, 8], [3, 16]), q('wand', [0, 6], [6, 8], [15, 16]), q('dach', [0, 6], [8, 8.6], [3, 16]),
     q('dach', [0, 6], [4.4, 7.4], [4, 5]), q('dach', [0, 6], [5, 7.2], [5, 6.5]), q('rand', [1, 3], [5, 6.8], [3.9, 4.9]), q('rand', [3, 5], [5, 6.8], [3.9, 4.9]), q('dach', [1.6, 2.6], [5.4, 6.3], [3.8, 4.8]), q('dach', [3.4, 4.4], [5.4, 6.3], [3.8, 4.8]),

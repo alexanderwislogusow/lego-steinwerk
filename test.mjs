@@ -173,4 +173,30 @@ for (const [kind, test] of [['flugzeug', (P) => P.full], ['turm', (P) => P.shape
   if (check(man).length) fail('Figur', check(man)); for (const i of [1, 2, 3]) if (!check(man.filter((_, j) => j !== i)).length) fail('Figur ohne Mittelteil'); if (!check([...man.slice(0, 5), t('x:3837', 0, 6, 2)]).length) fail('Werkzeug hinter dem Rücken'); if (!check([...man, t('3005', 0, 7, 1)]).length) fail('Stein in der Figur');
   if (check([t('3022', 0, 0, 0), t('x:3470', -1, 1, -1)]).length) fail('Baum'); if (!check([t('3022', 0, 0, 0), t('x:3470', 1, 1, 0)]).length) fail('Baum neben der Mitte');
 }
+/* Sets von MEGA */
+{
+  const { findSet, boxed, fresher } = await import('./src/sets.js'), { megaNr, megaList, PIECES } = await import('./src/mega.js');
+  for (const [t, n] of [['gwy 77', 'GWY77'], ['MEGA HKT19', 'HKT19'], ['10698', ''], ['Ninjago', ''], ['abc123', '']]) if (megaNr(t) !== n) fail('MEGA-Nummer', t, megaNr(t));
+  for (const m of megaList) { const s = await findSet(m.nr); if (boxed(s) !== m.count) fail('MEGA unvollständig', m.nr, boxed(s)); for (const [id, c, n] of s.lots) if (!PART[id] || !(n > 0) || !readList(`1 ${c} ${id}`).items.length || (id.startsWith('x:') && !PIECES[id.slice(2)])) fail('MEGA-Teil', id, c); if (await fresher({ ...s }) !== null) fail('MEGA doppelt'); const st = {}; for (const [id, c, n] of s.lots) change(st, id, c, n); if (JSON.stringify(load(writeList(st))) !== JSON.stringify(st)) fail('MEGA Liste'); }
+  if (await findSet('HKT99')) fail('MEGA erfunden');
+}
+{ // Die Wagen nehmen echte Räder, sobald vier passende mit Haltern da sind, und sonst Steine
+  const real = (m) => m.pieces.filter((a) => PART[a.p].rad).length + 2 * m.pieces.filter((a) => a.p === 'axle').length, gears = { halter: { 4600: 2, wheelE: 4, tyreE: 4 }, breit: { 2926: 2, wheelS: 4, tyreM: 4 }, achse: { axle: 2 }, pin: { pin22: 4, wheelM: 4, tyreN: 4 } };
+  const plain = (add) => { const s = structuredClone(stocks.kiste); for (const P of PARTS) if (['pin22', 'axle', '2926', '4600'].includes(P.id) || P.rad) delete s[P.id]; for (const [p, n] of Object.entries(add)) change(s, p, 'schwarz', n); return s; };
+  for (const kind of ['kamerawagen', 'reisemobil', 'brummel', 'knubbel'].filter((k) => kinds.includes(k))) for (const size of [0, 1, 2]) {
+    for (const [name, add] of Object.entries(gears)) { const stock = plain(add); let ok = 0; for (let seed = 1; seed <= 8; seed++) { const m = attempt({ kind, size, stock, seed: seed * 53 }); if (m && real(m) >= 4) { ok++; for (const e of check(m.pieces, stock)) fail('Räder', e); } } if (ok < 6) fail('keine echten Räder', kind, size, name, ok); }
+    let ok = 0; for (let seed = 1; seed <= 8; seed++) { const m = attempt({ kind, size, stock: plain({}), seed: seed * 53 }); if (m) ok++; if (m && real(m)) fail('Räder aus dem Nichts'); } if (!ok) fail('ohne Räder geht nichts', kind, size);
+  }
+}
+{ // Passende Sets: gezählt wird gegen die echten Listen
+  const { pick } = await import('./src/advise.js'), { where } = await import('./public/sets/where.js'), { allSets } = await import('./src/names.js'), { findSet, apply } = await import('./src/sets.js');
+  const sets = await allSets(), map = new Map(where.split('\n').map((l) => { const i = l.indexOf('\t'); return [l.slice(0, i), l.slice(i + 1)]; }));
+  for (const [kind, stock] of [['haus', {}], ['burg', stocks.foto], ['reisemobil', {}]]) {
+    const m = attempt({ kind, size: 0, stock, free: true, seed: 31 }) ?? attempt({ kind, size: 0, stock, free: true, seed: 62 }), lack = missing(m.pieces, stock), n = lack.reduce((a, l) => a + l.n, 0), a = pick(sets, map, lack);
+    const after = async (list) => { const s = structuredClone(stock); for (const x of list) apply(s, await findSet(x.nr), 1); return missing(m.pieces, s).reduce((q, l) => q + l.n, 0); };
+    if (a.need !== n || !a.team) fail('Empfehlung fehlt', kind); if (await after(a.team.sets) !== a.team.left || a.team.lack.reduce((q, l) => q + l.n, 0) !== a.team.left) fail('zusammen falsch gezählt', kind, a.team.left); for (const s of a.ones) if (await after([s]) !== s.left) fail('einzeln falsch gezählt', kind, s.nr);
+    const own = a.team.sets[0].nr, b = pick(sets, map, lack, [own]); if ([...(b.team?.sets ?? []), ...b.ones].some((s) => s.nr === own)) fail('schlägt ein eigenes Set vor');
+  }
+  if (pick(sets, map, [{ p: '3001', c: 'gibtsnicht', n: 2 }]).team) fail('Set für ein Teil, das es nicht gibt');
+}
 console.log('Fehler:', bad); if (bad) process.exit(1);
