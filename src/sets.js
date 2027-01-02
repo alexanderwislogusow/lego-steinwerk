@@ -1,6 +1,7 @@
 // Sets anhand ihrer Nummer. Die Listen liegen in public/sets, nach den letzten zwei Ziffern sortiert.
 import { change, PART, COLORS, learn } from './catalog.js';
 import { MORE } from './more.js';
+import { megaSet } from './mega.js';
 /** Hochzählen, wenn neue Teile in den Katalog kommen, dann ergänzen sich eingetragene Sets von selbst. */
 const VERSION = 4, SINCE = new Map(MORE.map((p) => [p.id, p.since ?? 2])), WHEELS = ['wheelS', 'tyreS', 'tyreM'];
 /** „10698“, „10698-1“ oder „Nr. 10 698“ wird zu „10698“. */
@@ -21,6 +22,7 @@ async function readExtra(t) {
 /** Gleiche Teile in gleicher Farbe zusammenzählen. */
 function merge(lots) { const m = new Map(); for (const [id, c, n] of lots) m.set(`${id} ${c}`, (m.get(`${id} ${c}`) ?? 0) + n); return [...m].filter(([, n]) => n).map(([k, n]) => [...k.split(' '), n]); }
 async function open(nr) {
+  const mega = megaSet(nr); if (mega) { for (const [id] of mega.lots) if (id.startsWith('x:')) learn(id, [24, `MEGA ${id.slice(2)}`, {}]); return { set: { nr, ...mega, v: VERSION }, lots: mega.lots, late: [] }; }
   const f = /(\d{2})(?:-\d+)?$/.exec(nr)[1];
   const all = (await import(/* @vite-ignore */ new URL(`sets/${f}.js`, document.baseURI).href)).default;
   if (!Object.hasOwn(all, nr)) return null;

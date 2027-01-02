@@ -8,6 +8,7 @@ import { attempt, generate, isBig, steps as makeSteps, replace, missing, stockCo
 import { store, save, take } from './store.js';
 import { cleanNr, findSet, known, boxed, apply, fresher } from './sets.js';
 import { searchSets } from './names.js';
+import { megaNr } from './mega.js';
 import { readWish } from './wish.js';
 import { order, better, again, review, readIdea } from './idea.js';
 import * as ai from './gemini.js';
@@ -182,17 +183,17 @@ function setsTab() {
   let busy = false; const err = $('#seterr'), hits = $('#hits'), field = $('#setnr'), BROKEN = 'Die Setlisten lassen sich gerade nicht öffnen. Versuch es noch einmal.';
   const open = async (nr) => {
     if (busy) return; busy = true;
-    try { const s = await findSet(nr); if (!field.isConnected) return; if (hunt) hunt.y = $('.body').scrollTop; if (s) setPage(s); else err.textContent = `Die Nummer ${nr} kenne ich nicht. Schau noch einmal auf den Karton oder such nach dem Namen.`; }
+    try { const s = await findSet(nr); if (!field.isConnected) return; if (hunt) hunt.y = $('.body').scrollTop; if (s) setPage(s); else err.textContent = megaNr(nr) ? 'Das klingt nach einem Set von MEGA. Davon kenne ich erst wenige, dieses fehlt noch. Normale Steine daraus kannst du unter „Zählen“ von Hand eintragen.' : `Die Nummer ${nr} kenne ich nicht. Schau noch einmal auf den Karton oder such nach dem Namen.`; }
     catch { if (field.isConnected) err.textContent = BROKEN; } finally { busy = false; }
   };
   const search = async (q, n = 12) => {
     err.textContent = ''; hits.innerHTML = '<p>Ich suche …</p>'; let found;
     try { found = await searchSets(q); } catch { hits.innerHTML = ''; err.textContent = BROKEN; return; }
     if (!field.isConnected || field.value.trim() !== q) return;
-    if (!found.length) { hunt = null; hits.innerHTML = ''; err.textContent = /^[a-z]{3}\s?\d{2}$|\bmega\b|mattel/i.test(q) ? 'Das klingt nach einem Set von MEGA. Meine Listen enthalten nur Sets von LEGO. Normale Steine daraus kannst du unter „Zählen“ von Hand eintragen.' : `Zu „${q}“ finde ich kein Set. Die Namen sind meist englisch. Versuch ein anderes Wort oder die Nummer.`; return; }
+    if (!found.length) { hunt = null; hits.innerHTML = ''; err.textContent = /\bmega\b|mattel/i.test(q) ? 'Von MEGA kenne ich erst wenige Sets, dieses fehlt noch. Normale Steine daraus kannst du unter „Zählen“ von Hand eintragen.' : `Zu „${q}“ finde ich kein Set. Die Namen sind meist englisch. Versuch ein anderes Wort oder die Nummer.`; return; }
     const draw = () => {
       hunt = { q, n, y: 0 };
-      hits.innerHTML = `<p>${many(found.length, 'Set', 'Sets')} gefunden, neue und größere zuerst.${found.length > 40 ? ` Mit einem Wort oder Jahr dazu wird es weniger, zum Beispiel „${esc(q)} 2021“.` : ''}</p><ul class="lots own">${found.slice(0, n).map((h) => `<li><button type="button" data-nr="${esc(h.nr)}"><span>${esc(h.name)}<small>${esc(h.nr)}, ${esc(h.theme)}, ${h.year}${store.sets.some((x) => x.nr === h.nr) ? ' <strong>schon eingetragen</strong>' : ''}</small></span><b>${h.count}</b></button></li>`).join('')}</ul>${found.length > n ? '<button type="button" class="flat" id="more">Mehr zeigen</button>' : ''}`;
+      hits.innerHTML = `<p>${many(found.length, 'Set', 'Sets')} gefunden, neue und größere zuerst.${found.length > 40 ? ` Mit einem Wort oder Jahr dazu wird es weniger, zum Beispiel „${esc(q)} 2021“.` : ''}</p><ul class="lots own">${found.slice(0, n).map((h) => `<li><button type="button" data-nr="${esc(h.nr)}"><span>${esc(h.name)}<small>${esc(h.nr)}, ${esc(h.theme)}${h.year ? `, ${h.year}` : ''}${store.sets.some((x) => x.nr === h.nr) ? ' <strong>schon eingetragen</strong>' : ''}</small></span><b>${h.count}</b></button></li>`).join('')}</ul>${found.length > n ? '<button type="button" class="flat" id="more">Mehr zeigen</button>' : ''}`;
       const m = $('#more'); if (m) m.onclick = () => { sound.click(); n += 24; draw(); };
       for (const b of all('[data-nr]', hits)) b.onclick = () => { sound.click(); open(b.dataset.nr); };
     };
@@ -201,7 +202,7 @@ function setsTab() {
   for (const b of all('[data-t]')) b.onclick = () => { sound.click(); field.value = b.dataset.t; search(b.dataset.t); };
   field.oninput = () => { if (!field.value) { hunt = null; hits.innerHTML = err.textContent = ''; } };
   $('#setform').onsubmit = (e) => {
-    e.preventDefault(); const q = field.value.trim(), nr = /^[\d\s-]+$/.test(q) && cleanNr(q); err.textContent = hits.innerHTML = ''; hunt = null;
+    e.preventDefault(); const q = field.value.trim(), nr = (/^[\d\s-]+$/.test(q) && cleanNr(q)) || megaNr(q); err.textContent = hits.innerHTML = ''; hunt = null;
     if (!q) { err.textContent = 'Gib eine Nummer, einen Namen oder ein Thema ein, zum Beispiel 10698 oder Ninjago.'; return; }
     field.blur(); sound.click(); if (nr) open(nr); else search(q);
   };
@@ -210,7 +211,7 @@ function setsTab() {
 /** Ein Set ansehen: vor dem Übernehmen fehlende Teile abziehen, danach wieder entfernen. */
 function setPage(s, mine = false) {
   const n = known(s), odd = s.lots.reduce((a, l) => a + (PART[l[0]].extra ? l[2] : 0), 0), have = s.lots.map((l) => l[2]), twice = !mine && store.sets.some((x) => x.nr === s.nr);
-  page(`<div class="page"><div class="bar">${BACK}<h2>Set ${esc(s.nr)}</h2></div><div class="body"><div class="setinfo"><h3>${esc(s.name)}</h3><p>${s.year}, ${many(s.count, 'Teil', 'Teile')} laut Liste. ${mine ? `${many(n, 'Teil', 'Teile')} davon hast du übernommen.` : !n ? 'Welche das sind, weiß ich leider nicht.' : boxed(s) >= s.count ? 'Ich kenne sie alle.' : `Davon kenne ich ${boxed(s)}.`}</p>${odd ? `<p>${many(odd, 'Teil ist ein Sonderteil und steht', 'Teile sind Sonderteile und stehen')} unten. Ich zähle sie mit, baue damit aber nur, wenn du es beim Entwerfen einschaltest.</p>` : ''}${twice ? '<p><b>Dieses Set hast du schon eingetragen.</b> Übernimm es nur, wenn du es noch einmal hast.</p>' : ''}${!mine && n ? '<p>Fehlt etwas? Dann zieh es hier ab.</p>' : ''}</div>
+  page(`<div class="page"><div class="bar">${BACK}<h2>Set ${esc(s.nr)}</h2></div><div class="body"><div class="setinfo"><h3>${esc(s.name)}</h3><p>${s.year ?? 'Set von MEGA'}, ${many(s.count, 'Teil', 'Teile')} laut Liste. ${mine ? `${many(n, 'Teil', 'Teile')} davon hast du übernommen.` : !n ? 'Welche das sind, weiß ich leider nicht.' : boxed(s) >= s.count ? 'Ich kenne sie alle.' : `Davon kenne ich ${boxed(s)}.`}</p>${odd ? `<p>${many(odd, 'Teil ist ein Sonderteil und steht', 'Teile sind Sonderteile und stehen')} unten. ${s.lots.some((l) => PART[l[0]].extra && PART[l[0]].shape !== 'none') ? 'Mit einigen davon baue ich, wenn du es beim Entwerfen einschaltest. Die anderen zähle ich nur mit.' : 'Ich zähle sie mit, kann damit aber noch nicht bauen.'}</p>` : ''}${twice ? '<p><b>Dieses Set hast du schon eingetragen.</b> Übernimm es nur, wenn du es noch einmal hast.</p>' : ''}${!mine && n ? '<p>Fehlt etwas? Dann zieh es hier ab.</p>' : ''}</div>
   ${[false, true].map((x) => [x, s.lots.map((l, i) => [l, i]).filter(([l]) => !!PART[l[0]].extra === x).sort(([a], [b]) => (x ? GROUPS.indexOf(PART[a[0]].group) - GROUPS.indexOf(PART[b[0]].group) : 0))]).filter(([, l]) => l.length).map(([x, l]) => `${x ? `<h3>Sonderteile und Figuren <span>${odd}</span></h3>` : ''}<ul class="lots">${l.map(([[id, c, k], i]) => `<li data-i="${i}"><img alt="" data-p="${id}" data-c="${c}"><span>${PART[id].name}${PART[id].en ? `<small class="en">${PART[id].en}</small>` : ''}<small>${colorName(c)}</small></span>${mine ? `<b>${k}</b>` : `<button data-d="-1" aria-label="Eins weniger">−</button><b></b><button data-d="1" aria-label="Eins mehr">+</button>`}</li>`).join('')}</ul>`).join('')}</div>
   <div class="dock"><p id="sum"></p>${mine ? '<button class="flat" id="del">Set entfernen</button>' : `<button class="brick red" id="take" ${n ? '' : 'disabled'}>Übernehmen</button>`}</div></div>`, () => parts());
   const seen = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { seen.unobserve(e.target); const [id, c] = s.lots[e.target.dataset.i]; $('img', e.target).src = pic(id, c); } }, { root: $('.body'), rootMargin: '300px' });
@@ -560,7 +561,7 @@ function info() {
   <p>„Farbe egal“ heißt: Nimm irgendeine Farbe, die du davon hast. Auf dem Bildschirm siehst du dann nur einen Vorschlag.</p>
   <p>Deine Steine und Modelle bleiben auf diesem Gerät. Ins Internet geht die App, um neue Versionen zu holen, für die Fotos der Sonderteile und, wenn du Gemini verbindest, für deine Entwürfe dort. Die installiert sie selbst, sobald du sie verlässt.</p>
   <p>An Gemini gehen nur dein Wunsch, die Farben, von denen du viel hast, und zum Nachbessern ein Bild des Modells.</p>
-  <p>Die Teilelisten der Sets kommen von Rebrickable.com und stecken in der App. Die Fotos der Sonderteile lädt sie beim Ansehen von dort, das braucht Internet. Seltene Farben ordne ich der ähnlichsten zu. Zwei kleine Felgen und ein Radhalter zählen zusammen als ein Radteil.</p>
+  <p>Die Teilelisten der Sets kommen von Rebrickable.com und stecken in der App. Die Fotos der Sonderteile lädt sie beim Ansehen von dort, das braucht Internet. Sets von MEGA habe ich aus dem Bauheft übernommen. Seltene Farben ordne ich der ähnlichsten zu. Zwei kleine Felgen und ein Radhalter zählen zusammen als ein Radteil.</p>
   <p>Steinwerk ist ein privates Fan-Projekt, alles hier ist selbst gezeichnet. LEGO ist eine Marke der LEGO Gruppe, die dieses Projekt weder unterstützt noch autorisiert hat.</p><p>Version ${__BUILD__ || 'Vorschau'}</p></div></div></div>`);
   const s = () => ($('#snd').textContent = store.sound ? 'Ton ausschalten' : 'Ton einschalten'); s();
   $('#snd').onclick = () => { store.sound = !store.sound; keep(); s(); sound.wake(); sound.click(); };

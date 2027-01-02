@@ -1,6 +1,7 @@
 // Sonderteile: alles aus den Sets, wofür die App keine eigene 3D-Form hat. Sie stehen mit Name und Foto
 // im Bestand. Mit denen aus special.js kann Steinwerk auch bauen, wenn man es einschaltet. Ihre Nummern beginnen mit „x:“. Daten: public/sets/extra.js.
 import { form } from './special.js';
+import { PIECES } from './mega.js';
 /** Kategorie bei Rebrickable: [deutscher Name, Gruppe in der App]. */
 const CATS = {
   1: ['Grundplatte', 'Platten'], 3: ['Dachstein', 'Schrägen'], 4: ['Duplo-Teil', 'Duplo'], 5: ['Besonderer Stein', 'Steine'], 6: ['Keilstein', 'Schrägen'], 7: ['Behälter', 'Andere Sonderteile'], 8: ['Lochstein', 'Lochsteine'], 9: ['Besondere Platte', 'Platten mit Extras'],
@@ -12,7 +13,7 @@ const CATS = {
   61: ['Beine für Figur', 'Figuren'], 62: ['Kopf für Minipuppe', 'Figuren'], 63: ['Oberkörper für Minipuppe', 'Figuren'], 64: ['Beine für Minipuppe', 'Figuren'], 65: ['Kopfbedeckung', 'Figuren-Zubehör'], 66: ['Modulex-Teil', 'Andere Sonderteile'], 67: ['Runde Fliese', 'Fliesen'], 68: ['Geschoss oder Abschuss', 'Figuren-Zubehör'], 69: ['Energie-Effekt', 'Figuren-Zubehör'], 70: ['Hüftteil für Figur', 'Figuren-Zubehör'],
   71: ['Umhang oder Halsteil', 'Figuren-Zubehör'], 72: ['Schmuck für Kopfbedeckung', 'Figuren-Zubehör'], 73: ['Waffe oder Werkzeug', 'Figuren-Zubehör'], 74: ['Zubehör für Tiere', 'Tiere'], 75: ['Körperteil, Horn oder Kralle', 'Tiere'], 76: ['Pflanze', 'Pflanzen und Stangen'], 77: ['Fremdteil', 'Andere Sonderteile'], 78: ['Stift- oder Uhrenteil', 'Andere Sonderteile']
 };
-export const EXTRA_GROUPS = ['Technic', 'Figuren', 'Figuren-Zubehör', 'Tiere', 'Fahrzeugteile', 'Duplo', 'Elektrik', 'Aufkleber', 'Andere Sonderteile'];
+export const EXTRA_GROUPS = ['Technic', 'Figuren', 'Figuren-Zubehör', 'Tiere', 'Fahrzeugteile', 'Duplo', 'Elektrik', 'Aufkleber', 'MEGA', 'Andere Sonderteile'];
 /** Häufige Teile genauer benannt. Der englische Name steht immer dabei. */
 const EXACT = [
   [/^Technic Axle Pin/, () => 'Technic-Pin mit Achse'], [/^Technic Axle (\d+(?:\.\d)?)\b(.*)/, (m) => `Technic-Achse ${m[1].replace('.', ',')} lang${/Stop|Stud/.test(m[2]) ? ' mit Kopf' : ''}`],
@@ -37,6 +38,7 @@ const clean = (t) => t.replace(/&/g, 'und').replace(/[<>"#\s]+/g, ' ').trim().sl
 /** info: [Kategorie, englischer Name, { Farbe: Kurzadresse des Fotos }] */
 export function describe(id, info) {
   const en = clean(info[1]), nr = id.slice(2);
+  if (Object.hasOwn(PIECES, nr)) { const [name, look] = PIECES[nr]; return { id, group: 'MEGA', name, en: `MEGA ${nr}`, shape: 'none', extra: true, info, ...look }; }
   return { id, nr: /^\d+[a-z]?$/.test(nr) ? nr : undefined, group: (CATS[info[0]] ?? CATS[24])[1], name: german(en, info[0]), en, w: 1, d: 1, h: 1, shape: 'none', extra: true, info, ...form(nr, info[0], info[1]) };
 }
 export const CDN = 'https://cdn.rebrickable.com/media/parts/';

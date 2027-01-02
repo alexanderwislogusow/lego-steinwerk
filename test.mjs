@@ -173,4 +173,11 @@ for (const [kind, test] of [['flugzeug', (P) => P.full], ['turm', (P) => P.shape
   if (check(man).length) fail('Figur', check(man)); for (const i of [1, 2, 3]) if (!check(man.filter((_, j) => j !== i)).length) fail('Figur ohne Mittelteil'); if (!check([...man.slice(0, 5), t('x:3837', 0, 6, 2)]).length) fail('Werkzeug hinter dem Rücken'); if (!check([...man, t('3005', 0, 7, 1)]).length) fail('Stein in der Figur');
   if (check([t('3022', 0, 0, 0), t('x:3470', -1, 1, -1)]).length) fail('Baum'); if (!check([t('3022', 0, 0, 0), t('x:3470', 1, 1, 0)]).length) fail('Baum neben der Mitte');
 }
+/* Sets von MEGA */
+{
+  const { findSet, boxed, fresher } = await import('./src/sets.js'), { megaNr, megaList, PIECES } = await import('./src/mega.js');
+  for (const [t, n] of [['gwy 77', 'GWY77'], ['MEGA HKT19', 'HKT19'], ['10698', ''], ['Ninjago', ''], ['abc123', '']]) if (megaNr(t) !== n) fail('MEGA-Nummer', t, megaNr(t));
+  for (const m of megaList) { const s = await findSet(m.nr); if (boxed(s) !== m.count) fail('MEGA unvollständig', m.nr, boxed(s)); for (const [id, c, n] of s.lots) if (!PART[id] || !(n > 0) || !readList(`1 ${c} ${id}`).items.length || (id.startsWith('x:') && !PIECES[id.slice(2)])) fail('MEGA-Teil', id, c); if (await fresher({ ...s }) !== null) fail('MEGA doppelt'); const st = {}; for (const [id, c, n] of s.lots) change(st, id, c, n); if (JSON.stringify(load(writeList(st))) !== JSON.stringify(st)) fail('MEGA Liste'); }
+  if (await findSet('HKT19')) fail('MEGA erfunden');
+}
 console.log('Fehler:', bad); if (bad) process.exit(1);

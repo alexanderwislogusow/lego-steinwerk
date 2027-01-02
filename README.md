@@ -47,3 +47,5 @@ npm run build
 `node test.mjs burg,dino` prüft nur einzelne Modellarten.
 
 Verwendet three.js (MIT) und die Schrift Rubik (SIL Open Font License).
+
+Sets von MEGA stehen in `src/mega.js`. Die Mengen stammen von der Teileseite im Bauheft, die Bilder der Teile sind selbst gezeichnet.
