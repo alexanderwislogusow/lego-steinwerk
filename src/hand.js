@@ -107,6 +107,40 @@ function pilz() {
   const full = (y) => [[['3031', 1, y, 1, 0]], ...slabZ(1, y, 1, 4, 1).map((l) => [...l, ...slabZ(3, y, 1, 4, 1)[0]])];
   return [['gras', ...full(0)], ...[1, 4].map((y) => ['rand', [['3941', 2, y, 2, 0]], ...slab(2, y, 2, 2)]), ['rand', ...full(7)], ...ring(8, false), ...ring(11, true), ['wand', ...slabZ(1, 14, 1, 4, 1)], ['wand', ...slabZ(3, 14, 1, 4, 1)], ['rand', [['14769', 2, 15, 2, 0]], [['4032', 2, 15, 2, 0]], [['3069', 2, 15, 2, 0], ['3069', 2, 15, 3, 0]], ...slab(2, 15, 2, 2, 1)]];
 }
+const AXLES = (z, b) => ['reifen', ...[['wheelS', 'tyreM'], ['wheelR', 'tyreR'], ['wheelE', 'tyreE']].map((w) => [['2926', 0, 0, z, 1], ['*', ...w]]), ...['3941', '3003'].map((p) => [[p, -1, 0, b, 0], [p, 3, 0, b, 0], ['3003', 1, 0, b, 0]])];
+const LIGHT = (x, z, r, role) => [role, ...[['87087', '98138'], ['87087', '6141'], ['4070', '98138']].map(([b, t]) => [[b, x, 5, z, r, 'wand'], [t, x, 5, r ? z + 1 : z - 1, r, 'side']]), ...row(x, 5, z, 1)];
+/** Zwei Froschaugen auf einem Dach: weiß, innen die Pupille, darüber ein Lid. */
+const EYES = (y, z) => [[-1, 0], [3, 3]].flatMap(([x, p]) => [
+  ['auge', ...[['87087', '98138'], ['87087', '6141'], ['4070', '98138']].map(([b, t]) => [[b, p, y, z, 0, 'rand'], [t, p, y, z - 1, 0, 'side']]), ...row(p, y, z, 1)],
+  ['rand', ...row(p === x ? x + 1 : x, y, z, 1)], ['wand', ...row(x, y, z + 1, 2)], ['rand', ...row(x, y + 3, z, 2, 1)], ['wand', ...row(x, y + 3, z + 1, 2, 1)],
+  ['?wand', [['15068', x, y + 4, z, 0]], [['11477', x, y + 4, z, 0], ['11477', x + 1, y + 4, z, 0]], ...slab(x, y + 4, z, 2, 1)]]);
+/** Brummel, das Reisemobil: lange runde Haube, hoher Wohnaufbau mit rundem Dach, Gepäck und Hecktür. Eigene Figur. */
+function brummel() {
+  const out = [AXLES(2, 1), AXLES(12, 12)], w = (role, ...ways) => out.push([role, ...ways]), sides = (role, y, z, n) => { for (const x of [-1, 4]) w(role, ...col(x, y, z, n)); };
+  for (const [z, n] of [[1, 6], [9, 6]]) for (const x of [0, 2]) w('innen', ...slabZ(x, 1, z, n));
+  for (let z = 0; z < 16; z += 2) w('dach', ...slab(-1, 4, z, 6, 1));
+  // Unterste Lage: Lichter, Kühlergrill als Mund, Seiten, Hecktür
+  out.push(LIGHT(-1, 0, 0, 'licht'), LIGHT(4, 0, 0, 'licht')); w('auge', ...row(0, 5, 0, 4)); w('wand', ...slab(-1, 5, 1, 6)); w('innen', ...row(0, 5, 4, 4)); w('innen', ...row(0, 5, 8, 4));
+  sides('wand', 5, 3, 6); sides('wand', 5, 9, 6); out.push(LIGHT(-1, 15, 2, 'bremse'), LIGHT(4, 15, 2, 'bremse')); for (const x of [0, 3]) w('wand', ...row(x, 5, 15, 1)); w('dach', ...row(1, 5, 15, 2));
+  // Haube
+  for (const x of [-1, 1, 3]) w('?wand', [['15068', x, 8, 0, 0]], [['11477', x, 8, 0, 0], ['11477', x + 1, 8, 0, 0]], [['3039', x, 8, 0, 0]], ...slab(x, 8, 0, 2, 1));
+  w('wand', ...slab(-1, 8, 2, 6, 1)); w('wand', ...slab(-1, 9, 2, 6, 1));
+  // Fahrerhaus und Aufbau
+  w('wand', ...row(-1, 8, 4, 6)); sides('wand', 8, 5, 6); sides('wand', 8, 11, 5); w('innen', ...row(0, 8, 8, 4)); for (const x of [0, 3]) w('wand', ...row(x, 8, 15, 1)); w('dach', ...row(1, 8, 15, 2));
+  for (const y of [11, 14]) { sides('wand', y, 4, 1); w('glas', ...row(0, y, 4, 4)); sides('glas', y, 5, 2); sides('wand', y, 7, 1); w('innen', ...row(0, y, 8, 4)); }
+  sides('dach', 11, 8, 4); sides('dach', 11, 12, 3); for (const x of [-1, 3]) w('dach', ...row(x, 11, 15, 2)); w('dach', ...row(1, 11, 15, 2));
+  sides('wand', 14, 8, 2); sides('glas', 14, 10, 2); sides('wand', 14, 12, 4); for (const x of [0, 3]) w('wand', ...row(x, 14, 15, 1)); w('glas', ...row(1, 14, 15, 2));
+  for (const z of [4, 6]) w('dach', ...slab(-1, 17, z, 6, 1));
+  w('wand', ...row(0, 17, 8, 4)); sides('wand', 17, 8, 3); sides('wand', 17, 11, 4); w('wand', ...row(-1, 17, 15, 6));
+  out.push(...EYES(18, 4));
+  // Rundes Dach, oben Kisten und Antenne
+  for (let z = 8; z < 16; z += 2) w('wand', ...slab(-1, 20, z, 6, 1));
+  for (let z = 8; z < 16; z += 2) for (const [x, r] of [[-1, 3], [3, 1]]) w('?wand', [['15068', x, 21, z, r]], [['11477', x, 21, z, r], ['11477', x, 21, z + 1, r]], [['3039', x, 21, z, r]], ...slab(x, 21, z, 2, 1));
+  w('dach', ...slabZ(1, 21, 8, 6, 1)); w('dach', ...slab(1, 21, 14, 2, 1));
+  w('?kiste', ...slab(1, 22, 8, 2)); w('?rand', ...slab(1, 22, 11, 2, 1)); w('?koffer', ...slab(1, 23, 11, 2));
+  w('?reifen', [['4032', 1, 22, 14, 0]], ...slab(1, 22, 14, 2, 1)); w('?dach', [['3062', 1, 23, 14, 0]], [['3005', 1, 23, 14, 0]]); w('?dach', [['3062', 1, 26, 14, 0]], [['3005', 1, 26, 14, 0]]); w('?bremse', [['4589', 1, 29, 14, 0]], [['6141', 1, 29, 14, 0]], [['3024', 1, 29, 14, 0]]);
+  return out;
+}
 /** Knubbel, der Roboterwagen: breit und rund, Froschaugen auf dem Dach, Antenne dahinter. Eigene Figur. */
 function knubbel() {
   const out = [], sets = [['wheelS', 'tyreM'], ['wheelR', 'tyreR'], ['wheelE', 'tyreE']];
@@ -133,7 +167,9 @@ function knubbel() {
   out.push(['?dach', [['4032', 1, 12, 4, 0]], ...slab(1, 12, 4, 2, 1)], ['?dach', [['3062', 1, 13, 4, 0]], [['3005', 1, 13, 4, 0]]], ['?dach', [['3062', 1, 16, 4, 0]], [['3005', 1, 16, 4, 0]]], ['?bremse', [['4589', 1, 19, 4, 0]], [['6141', 1, 19, 4, 0]], [['3024', 1, 19, 4, 0]]]);
   return out;
 }
-export const HAND = { katze, hund, blume, pilz, knubbel };
+export const HAND = { katze, hund, blume, pilz, knubbel, brummel };
+/** Bis zu welcher Größe die Vorlage gilt. */
+export const UPTO = { brummel: 1 };
 /** Setzt eine Vorlage. Nimmt für jeden Schritt die Möglichkeit, deren Farben am besten passen. */
 export function build(s, kind, rand, apart) {
   for (const [name, ...ways] of HAND[kind](rand)) {

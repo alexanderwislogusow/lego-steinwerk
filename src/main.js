@@ -19,7 +19,7 @@ const $ = (q, el = app) => el.querySelector(q), all = (q, el = app) => [...el.qu
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const many = (n, one, more) => `${n} ${n === 1 ? one : more}`;
 const BACK = '<button class="back" aria-label="Zurück"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4 7 12l8 8"/></svg></button>';
-const TYPES = { haus: 'Haus', turm: 'Turm', auto: 'Auto', totem: 'Totem', villa: 'Großes Haus', burg: 'Burg', lkw: 'Lastwagen', schiff: 'Segelschiff', flugzeug: 'Flugzeug', dino: 'Dinosaurier', motorrad: 'Motorrad', blume: 'Blume', pilz: 'Fliegenpilz', knubbel: 'Knubbel', baum: 'Baum', rakete: 'Rakete', roboter: 'Roboter', hund: 'Hund', katze: 'Katze', herz: 'Herz' };
+const TYPES = { haus: 'Haus', turm: 'Turm', auto: 'Auto', totem: 'Totem', villa: 'Großes Haus', burg: 'Burg', lkw: 'Lastwagen', schiff: 'Segelschiff', flugzeug: 'Flugzeug', dino: 'Dinosaurier', motorrad: 'Motorrad', blume: 'Blume', pilz: 'Fliegenpilz', knubbel: 'Knubbel', brummel: 'Brummel', baum: 'Baum', rakete: 'Rakete', roboter: 'Roboter', hund: 'Hund', katze: 'Katze', herz: 'Herz' };
 // Eigener Schriftzug: jeder Buchstabe ist ein Stein.
 const LOGO = `<h1 class="logo" aria-label="Steinwerk">${[...'Steinwerk'].map((l, i) => `<span aria-hidden="true" class="l${i % 4}">${l}</span>`).join('')}</h1>`;
 const cloud = (x, y, s) => `<g transform="translate(${x} ${y}) scale(${s})"><path fill="#cfeafa" d="M0 52h150v-22h-22V12H64v14H34v10H0z"/><path fill="#fff" d="M0 40h150v-22h-22V0H64v14H34v10H0z"/><path fill="#fff" d="M72-6h14v8H72zM100-6h14v8h-14zM8 18h14v8H8z"/></g>`;

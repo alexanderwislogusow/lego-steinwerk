@@ -389,4 +389,13 @@ function* knubbel(s, n) {
     q('auge', [9, 15], [7, 9], [0, 1]), q('licht', [3, 6], [7, 10], [0, 1]), q('licht', [18, 21], [7, 10], [0, 1]), q('bremse', [3, 6], [7, 10], [23, 24]), q('bremse', [18, 21], [7, 10], [23, 24]), q('dach', [11, 13], [16, 22], [17, 19]), q('bremse', [11, 13], [22, 24], [17, 19])];
   return yield* idee(s, n);
 }
-export const FIGURES = { pilz, knubbel, motorrad, blume, baum, rakete, roboter, hund, katze, herz, idee };
+/** Brummel, das Reisemobil, als freie Form für groß oder wenn für die Vorlage Steine fehlen. */
+function* brummel(s, n) {
+  const g = (kind, c, x, y, z, more) => ({ kind, c, x, y, z, ...more }), m = (v) => [v, v], q = (c, x, y, z) => g('quader', c, x, y, z), wheel = (x, z, c, r) => g('rolle', c, x, m(2.6), m(z), { axis: 'x', r: [r, r] });
+  s.idea = [q('dach', [7, 17], [2, 4], [0, 24]), q('wand', [7, 17], [4, 8], [0, 24]), q('wand', [7, 17], [8, 13], [6, 24]), q('wand', [7, 17], [13, 16], [12, 24]), q('wand', [9, 15], [16, 17], [12, 24]), q('dach', [7, 17], [9, 10.5], [12, 24]), q('glas', [8.5, 15.5], [9, 12.5], [6, 7]), q('glas', [7, 17], [9, 12.5], [8, 11]),
+    ...[4, 19].flatMap((z) => [wheel([6, 18], z, 'reifen', 2.6), wheel([5, 6], z, 'felge', 1.3), wheel([18, 19], z, 'felge', 1.3)]),
+    ...[[7, 11], [13, 17]].flatMap(([a, b]) => [q('rand', [a, b], [13, 17], [6, 8]), q('wand', [a, b], [13, 18], [8, 10])]), q('auge', [9, 11], [14, 16], [5.9, 6.9]), q('auge', [13, 15], [14, 16], [5.9, 6.9]),
+    q('auge', [9, 15], [5, 6.5], [0, 1]), q('licht', [7, 9], [5, 7], [0, 1]), q('licht', [15, 17], [5, 7], [0, 1]), q('bremse', [7, 9], [5, 7], [23, 24]), q('bremse', [15, 17], [5, 7], [23, 24]), q('kiste', [10, 14], [17, 19], [14, 17]), q('koffer', [10, 14], [17, 19], [19, 22])];
+  return yield* idee(s, n);
+}
+export const FIGURES = { pilz, knubbel, brummel, motorrad, blume, baum, rakete, roboter, hund, katze, herz, idee };

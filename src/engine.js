@@ -4,7 +4,7 @@
 import { PARTS, PART, ANY, COLORS, isClear } from './catalog.js';
 import { BIG, fix, gear } from './plans.js';
 import { FIGURES } from './figures.js';
-import { HAND, build } from './hand.js';
+import { HAND, UPTO, build } from './hand.js';
 import { finish, DIR } from './finish.js';
 
 export const size = (p, r) => (r % 2 ? [PART[p].d, PART[p].w] : [PART[p].w, PART[p].d]);
@@ -441,6 +441,7 @@ const PAINT = {
   katze: [['orange', 'hellbraun', 'weiss'], ['hellgrau', 'dunkelgrau', 'weiss'], ['weiss', 'hellgrau', 'beige'], ['schwarz', 'dunkelgrau', 'weiss'], ['beige', 'braun', 'weiss']].map(([wand, dach, rand]) => ({ wand, dach, rand, pupille: 'hellgruen', nase: 'rosa' })),
   pilz: [{ wand: 'rot', rand: 'weiss', gras: 'gruen', innen: 'rot' }],
   knubbel: [['gelb', 'blau'], ['orange', 'dunkelblau'], ['hellblau', 'rot']].map(([wand, dach]) => ({ wand, dach, rand: 'weiss', glas: wand === 'hellblau' ? 'dunkelgrau' : 'hellblau', licht: 'weiss', innen: wand })),
+  brummel: [['orange', 'dunkelblau'], ['gelb', 'blau']].map(([wand, dach]) => ({ wand, dach, rand: 'weiss', glas: 'hellblau', licht: 'weiss', innen: wand, kiste: 'hellbraun', koffer: 'rot' })),
   herz: [{ wand: 'rot', rand: 'rosa', unten: 'weiss' }]
 };
 /** Welche Rolle die Hauptfarbe trägt, wenn sich jemand eine Farbe wünscht. */
@@ -482,7 +483,7 @@ function* tryOnce({ kind, size: n, stock, free, seed, color, style, idea }) {
   s.pure = kind in FIGURES; // bei kleinen Formen zählt die Farbe mehr als große Steine
   s.big = isBig(kind); s.flip = FLIP.has(kind);
   // Klein gibt es manches von Hand entworfen. Fehlen dafür Steine, springt die freie Form ein.
-  let hand = kind in HAND && n === 0 && !style; if (hand) { const no = build(s, kind, rand, apart); if (no) { trace?.(no, s); s.undo(0); hand = false; } }
+  let hand = kind in HAND && n <= (UPTO[kind] ?? 0) && !style; if (hand) { const no = build(s, kind, rand, apart); if (no) { trace?.(no, s); s.undo(0); hand = false; } }
   const run = hand ? null : PLANS[kind](s, n, rand);
   const why = run?.next ? yield* run : run;
   if (why) { trace?.(why, s); return null; }
