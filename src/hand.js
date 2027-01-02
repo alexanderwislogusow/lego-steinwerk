@@ -167,26 +167,30 @@ function knubbel() {
   out.push(['?dach', [['4032', 1, 12, 4, 0]], ...slab(1, 12, 4, 2, 1)], ['?dach', [['3062', 1, 13, 4, 0]], [['3005', 1, 13, 4, 0]]], ['?dach', [['3062', 1, 16, 4, 0]], [['3005', 1, 16, 4, 0]]], ['?bremse', [['4589', 1, 19, 4, 0]], [['6141', 1, 19, 4, 0]], [['3024', 1, 19, 4, 0]]]);
   return out;
 }
-/** Reisemobil nach der Formenliste des Nutzers: kantig, schwarzes Dach mit Kisten, zwei Lampen und Mast, Heck ragt oben über. */
+/** Reisemobil mit Aufstelldach: zweifarbig, Scheinwerfer als Augen, Brett auf dem Dach. Eigene Figur. */
 function reisemobil() {
   const out = [AXLES(2, 1), AXLES(10, 10)], w = (role, ...ways) => out.push([role, ...ways]), sides = (role, y, z, n) => { for (const x of [-1, 4]) w(role, ...col(x, y, z, n)); };
   for (const [z, n] of [[1, 6], [7, 6]]) for (const x of [0, 2]) w('innen', ...slabZ(x, 1, z, n));
-  for (let z = 0; z < 14; z += 2) w('dach', ...slab(-1, 4, z, 6, 1));
-  // Unten: weißer Grill, Seiten, Heck mit Rücklichtern
-  for (const x of [-1, 4]) w('wand', ...row(x, 5, 0, 1)); w('rand', ...row(0, 5, 0, 4)); w('wand', ...slab(-1, 5, 1, 6)); w('innen', ...row(0, 5, 4, 4)); w('innen', ...row(0, 5, 8, 4));
+  for (let z = 0; z < 14; z += 2) w('unten', ...slab(-1, 4, z, 6, 1));
+  // Gesicht: zwei Scheinwerfer mit Pupille, dazwischen der Grill
+  for (const [x, p] of [[-1, 0], [4, 3]]) { w('rand', ...row(x, 5, 0, 1)); w('auge', ...[['87087', '98138'], ['87087', '6141'], ['4070', '98138']].map(([b, t]) => [[b, p, 5, 0, 0, 'rand'], [t, p, 5, -1, 0, 'side']]), ...row(p, 5, 0, 1)); }
+  w('unten', ...row(1, 5, 0, 2)); w('wand', ...slab(-1, 5, 1, 6)); w('innen', ...row(0, 5, 4, 4)); w('innen', ...row(0, 5, 8, 4));
   sides('wand', 5, 3, 6); sides('wand', 5, 9, 4); out.push(LIGHT(-1, 13, 2, 'bremse'), LIGHT(4, 13, 2, 'bremse')); w('wand', ...row(0, 5, 13, 4));
-  // Schräge Haube mit Lufteinlass, schwarze Kotflügel
-  for (const x of [-1, 1, 3]) w('?wand', [['3039', x, 8, 0, 0]], [['3040', x, 8, 0, 0], ['3040', x + 1, 8, 0, 0]], ...slab(x, 8, 0, 2, 1));
-  w('wand', ...slab(0, 8, 2, 4)); sides('dach', 8, 2, 2); w('?dach', ...slab(1, 11, 2, 2, 1));
+  // Runde Haube, darüber ein durchgehender Zierstreifen
+  for (const x of [-1, 1, 3]) w('?wand', [['15068', x, 8, 0, 0]], [['11477', x, 8, 0, 0], ['11477', x + 1, 8, 0, 0]], [['3039', x, 8, 0, 0]], ...slab(x, 8, 0, 2, 1));
+  w('wand', ...slab(-1, 8, 2, 6, 1)); w('wand', ...slab(-1, 9, 2, 6, 1));
   w('wand', ...row(-1, 8, 4, 6)); sides('wand', 8, 5, 4); sides('wand', 8, 9, 5); w('innen', ...row(0, 8, 8, 4)); w('wand', ...row(0, 8, 13, 4));
-  // Fahrerhaus mit dunklen Scheiben, Aufbau mit schwarzem Streifen
-  for (const y of [11, 14]) { sides('wand', y, 4, 1); w('glas', ...row(0, y, 4, 4)); sides('glas', y, 5, 2); sides('wand', y, 7, 1); sides('dach', y, 8, 1); w('innen', ...row(0, y, 8, 4)); }
-  sides('wand', 11, 9, 5); w('wand', ...row(0, 11, 13, 4)); sides('wand', 14, 9, 4); w('wand', ...slab(-1, 14, 13, 6));
-  for (let z = 3; z < 15; z += 2) w('dach', ...slab(-1, 17, z, 6, 1));
-  // Auf dem Dach: Lampen, Mast und zwei Kisten
-  w('dach', ...row(0, 18, 3, 4)); for (const x of [-1, 4]) { w('rand', [['3062', x, 18, 3, 0]], ...row(x, 18, 3, 1)); w('?rand', [['6141', x, 21, 3, 0]], [['3024', x, 21, 3, 0]]); }
-  w('dach', ...row(1, 21, 3, 2)); w('?dach', ...row(1, 24, 3, 2));
-  for (const z of [6, 9]) { w('kiste', ...slab(0, 18, z, 4)); for (const x of [0, 2]) w('?kiste', [['3068', x, 21, z, 0]], ...slab(x, 21, z, 2, 1)); }
+  w('koffer', ...slab(-1, 11, 4, 6, 1)); for (const x of [-1, 4]) w('koffer', ...col(x, 11, 6, 6, 1)); w('innen', ...row(0, 11, 8, 4, 1)); w('koffer', ...slab(-1, 11, 12, 6, 1));
+  // Oben hell, mit Scheiben ringsum
+  for (const y of [12, 15]) { sides('rand', y, 4, 1); w('glas', ...row(0, y, 4, 4)); sides('glas', y, 5, 2); sides('rand', y, 7, 2); w('innen', ...row(0, y, 8, 4)); sides(y === 12 ? 'rand' : 'glas', y, 9, 3); sides('rand', y, 12, 2); w(y === 12 ? 'rand' : 'glas', ...row(0, y, 13, 4)); }
+  for (let z = 4; z < 14; z += 2) w('rand', ...slab(-1, 18, z, 6, 1));
+  // Aufstelldach, vorn schräg, und daneben das Brett
+  for (const x of [1, 3]) w('?wand', [['3039', x, 19, 5, 0]], [['3040', x, 19, 5, 0], ['3040', x + 1, 19, 5, 0]], ...slab(x, 19, 5, 2, 1));
+  w('wand', ...slab(1, 19, 7, 4)); w('glas', ...slab(1, 19, 9, 4)); w('wand', ...slab(1, 19, 11, 4));
+  for (const x of [1, 3]) w('rand', ...slabZ(x, 22, 7, 6, 1));
+  for (const z of [7, 9, 11]) for (const x of [1, 3]) w('?rand', [['3068', x, 23, z, 0]], [['3069', x, 23, z, 0], ['3069', x, 23, z + 1, 0]]);
+  w('koffer', ...slabZ(-1, 19, 5, 4, 1)); w('koffer', ...slabZ(-1, 19, 9, 4, 1)); w('koffer', ...slabZ(-1, 20, 7, 4, 1));
+  for (const [z, r] of [[5, 0], [11, 2]]) w('?koffer', [['15068', -1, 20, z, r]], [['11477', -1, 20, z, r], ['11477', 0, 20, z, r]], ...slab(-1, 20, z, 2, 1));
   return out;
 }
 export const HAND = { katze, hund, blume, pilz, knubbel, brummel, reisemobil };
