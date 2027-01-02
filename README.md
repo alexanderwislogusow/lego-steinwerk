@@ -15,7 +15,7 @@ Dafür braucht das Repository das Secret `KEYSTORE_B64` mit dem festen Signiersc
 
 ## Sets
 
-Unter „Meine Steine“ lassen sich ganze Sets über Nummer, Name oder Thema eintragen. Die Teilelisten in `public/sets` stammen aus den [freien Tabellen von Rebrickable](https://rebrickable.com/downloads/). Neu erzeugen: `themes`, `colors`, `parts`, `part_relationships`, `sets`, `inventories`, `inventory_parts` und `inventory_minifigs` als `.csv.gz` in einen Ordner laden, dann `node tools/sets.mjs <Ordner> 10698`. Was der Katalog nicht kennt, landet als Sonderteil mit Name und Foto in `public/sets/extra.js` (siehe `src/extra.js`): Es zählt zum Bestand, der Generator baut damit nicht. Nach Änderungen am Katalog muss es neu laufen.
+Unter „Meine Steine“ lassen sich ganze Sets über Nummer, Name oder Thema eintragen. Die Teilelisten in `public/sets` stammen aus den [freien Tabellen von Rebrickable](https://rebrickable.com/downloads/). Neu erzeugen: `themes`, `colors`, `parts`, `part_relationships`, `sets`, `inventories`, `inventory_parts` und `inventory_minifigs` als `.csv.gz` in einen Ordner laden, dann `node tools/sets.mjs <Ordner> 10698`. Was der Katalog nicht kennt, landet als Sonderteil mit Name und Foto in `public/sets/extra.js` (siehe `src/extra.js`): Es zählt zum Bestand. Mit den Teilen aus `src/special.js` (Figuren, Tiere, Pflanzen, Zubehör) baut Steinwerk auch, wenn man es beim Entwerfen einschaltet: `src/adorn.js` setzt sie auf das fertige Modell. Nach Änderungen am Katalog muss es neu laufen.
 
 ## Steine eintragen
 
