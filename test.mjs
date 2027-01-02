@@ -157,4 +157,20 @@ for (const [kind, test] of [['flugzeug', (P) => P.full], ['turm', (P) => P.shape
   if (!attempt({ kind: 'haus', size: 0, stock: { ...stocks.kiste, ...box }, seed: 5 })) fail('Haus mit Sonderteilen');
   apply(box, bike, -1); if (Object.keys(box).length) fail('Sonderteile entfernen');
 }
+/* Bauen mit Sonderteilen: aus, nur eigene, alle */
+{
+  const { findSet, apply } = await import('./src/sets.js'), own = {}; for (const nr of ['71788', '71741']) apply(own, await findSet(nr), 1);
+  const stock = { ...stocks.kiste, ...Object.fromEntries(Object.entries(own).filter(([id]) => PART[id].extra)) }, odd = (m) => m.pieces.filter((a) => PART[a.p].extra), men = (m) => m.pieces.filter((a) => PART[a.p].shape === 'legs').length;
+  for (const kind of kinds) for (const size of [0, 1, 2]) for (const special of ['', 'mine', 'all']) for (const [st, free] of [[stock, false], [stock, true], [{}, true]]) {
+    let m; for (let i = 1; !m && i < 12; i++) m = attempt({ kind, size, stock: st, free, special, seed: i * 31 }); if (!m) { if (free && kind !== 'totem') fail('Sonderteile: geht nicht', kind, size, special); continue; }
+    for (const e of check(m.pieces, free ? null : st, special === 'all')) fail('Sonderteile', kind, special, e);
+    const buy = missing(m.pieces, st).filter((l) => PART[l.p].extra).length, n = odd(m).length;
+    if (special !== 'all' && buy) fail('Sonderteile kaufen ohne Auftrag', kind, special); if ((!special || (special === 'mine' && st !== stock)) && n) fail('Sonderteile trotz Nein', kind); if (!free && missing(m.pieces, st).some((l) => !PART[l.p].extra)) fail('normale Teile fehlen', kind);
+    if (size === 1 && special === 'all' && ['haus', 'villa', 'burg', 'auto', 'schiff'].includes(kind) && !men(m)) fail('keine Figur', kind);
+    for (const a of odd(m).slice(0, 6)) { const s2 = structuredClone(st); delete s2[a.p]; const r = replace(m.pieces, m.pieces.indexOf(a), s2); if (r) for (const e of check(r.pieces)) fail('Ersatz Sonderteil', kind, e); else if (PART[a.p].deco) fail('Sonderteil nicht weglassbar', kind, a.p); }
+  }
+  const t = (p, x, y, z, r = 0) => ({ p, c: 'rot', x, y, z, r }), man = [t('3022', 0, 0, 0), t('x:970c22', 0, 1, 1), t('x:973c22h01', 0, 6, 1), t('x:3626b', 0.5, 10, 1), t('x:4485', 0.5, 13, 1), t('x:3837', 0, 6, 0)];
+  if (check(man).length) fail('Figur', check(man)); for (const i of [1, 2, 3]) if (!check(man.filter((_, j) => j !== i)).length) fail('Figur ohne Mittelteil'); if (!check([...man.slice(0, 5), t('x:3837', 0, 6, 2)]).length) fail('Werkzeug hinter dem Rücken'); if (!check([...man, t('3005', 0, 7, 1)]).length) fail('Stein in der Figur');
+  if (check([t('3022', 0, 0, 0), t('x:3470', -1, 1, -1)]).length) fail('Baum'); if (!check([t('3022', 0, 0, 0), t('x:3470', 1, 1, 0)]).length) fail('Baum neben der Mitte');
+}
 console.log('Fehler:', bad); if (bad) process.exit(1);

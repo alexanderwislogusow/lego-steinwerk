@@ -1,5 +1,6 @@
 // Sonderteile: alles aus den Sets, wofür die App keine eigene 3D-Form hat. Sie stehen mit Name und Foto
-// im Bestand, gebaut wird daraus nicht. Ihre Nummern beginnen mit „x:“. Daten: public/sets/extra.js.
+// im Bestand. Mit denen aus special.js kann Steinwerk auch bauen, wenn man es einschaltet. Ihre Nummern beginnen mit „x:“. Daten: public/sets/extra.js.
+import { form } from './special.js';
 /** Kategorie bei Rebrickable: [deutscher Name, Gruppe in der App]. */
 const CATS = {
   1: ['Grundplatte', 'Platten'], 3: ['Dachstein', 'Schrägen'], 4: ['Duplo-Teil', 'Duplo'], 5: ['Besonderer Stein', 'Steine'], 6: ['Keilstein', 'Schrägen'], 7: ['Behälter', 'Andere Sonderteile'], 8: ['Lochstein', 'Lochsteine'], 9: ['Besondere Platte', 'Platten mit Extras'],
@@ -36,7 +37,7 @@ const clean = (t) => t.replace(/&/g, 'und').replace(/[<>"#\s]+/g, ' ').trim().sl
 /** info: [Kategorie, englischer Name, { Farbe: Kurzadresse des Fotos }] */
 export function describe(id, info) {
   const en = clean(info[1]), nr = id.slice(2);
-  return { id, nr: /^\d+[a-z]?$/.test(nr) ? nr : undefined, group: (CATS[info[0]] ?? CATS[24])[1], name: german(en, info[0]), en, w: 1, d: 1, h: 1, shape: 'none', extra: true, info };
+  return { id, nr: /^\d+[a-z]?$/.test(nr) ? nr : undefined, group: (CATS[info[0]] ?? CATS[24])[1], name: german(en, info[0]), en, w: 1, d: 1, h: 1, shape: 'none', extra: true, info, ...form(nr, info[0], info[1]) };
 }
 export const CDN = 'https://cdn.rebrickable.com/media/parts/';
 /** Kurzadresse eines Fotos: e = nach Elementnummer, l = gezeichnet, p = Foto. */

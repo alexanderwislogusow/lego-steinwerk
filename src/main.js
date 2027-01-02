@@ -11,7 +11,7 @@ import { searchSets } from './names.js';
 import { readWish } from './wish.js';
 import { order, better, again, review, readIdea } from './idea.js';
 import * as ai from './gemini.js';
-import { show, pic, blank } from './view.js';
+import { show, pic, blank, draw } from './view.js';
 import { EXTRA_GROUPS, CDN } from './extra.js';
 import * as sound from './sound.js';
 
@@ -19,7 +19,7 @@ const app = document.getElementById('app'), sheet = document.getElementById('she
 const $ = (q, el = app) => el.querySelector(q), all = (q, el = app) => [...el.querySelectorAll(q)];
 const GROUPS = [...new Set([...SHAPED, ...EXTRA_GROUPS])];
 // Fotos der Sonderteile kommen aus dem Internet. Ohne Verbindung steht dort ein Kästchen.
-document.addEventListener('error', (e) => { const i = e.target; if (i.tagName === 'IMG' && i.src.startsWith(CDN)) i.src = blank(i.dataset.c); }, true);
+document.addEventListener('error', (e) => { const i = e.target; if (i.tagName === 'IMG' && i.src.startsWith(CDN)) i.src = i.dataset.p ? draw(i.dataset.p, i.dataset.c) : blank(i.dataset.c); }, true);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const many = (n, one, more) => `${n} ${n === 1 ? one : more}`;
 const BACK = '<button class="back" aria-label="Zurück"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4 7 12l8 8"/></svg></button>';
@@ -189,7 +189,7 @@ function setsTab() {
     err.textContent = ''; hits.innerHTML = '<p>Ich suche …</p>'; let found;
     try { found = await searchSets(q); } catch { hits.innerHTML = ''; err.textContent = BROKEN; return; }
     if (!field.isConnected || field.value.trim() !== q) return;
-    if (!found.length) { hunt = null; hits.innerHTML = ''; err.textContent = `Zu „${q}“ finde ich kein Set. Die Namen sind meist englisch. Versuch ein anderes Wort oder die Nummer.`; return; }
+    if (!found.length) { hunt = null; hits.innerHTML = ''; err.textContent = /^[a-z]{3}\s?\d{2}$|\bmega\b|mattel/i.test(q) ? 'Das klingt nach einem Set von MEGA. Meine Listen enthalten nur Sets von LEGO. Normale Steine daraus kannst du unter „Zählen“ von Hand eintragen.' : `Zu „${q}“ finde ich kein Set. Die Namen sind meist englisch. Versuch ein anderes Wort oder die Nummer.`; return; }
     const draw = () => {
       hunt = { q, n, y: 0 };
       hits.innerHTML = `<p>${many(found.length, 'Set', 'Sets')} gefunden, neue und größere zuerst.${found.length > 40 ? ` Mit einem Wort oder Jahr dazu wird es weniger, zum Beispiel „${esc(q)} 2021“.` : ''}</p><ul class="lots own">${found.slice(0, n).map((h) => `<li><button type="button" data-nr="${esc(h.nr)}"><span>${esc(h.name)}<small>${esc(h.nr)}, ${esc(h.theme)}, ${h.year}${store.sets.some((x) => x.nr === h.nr) ? ' <strong>schon eingetragen</strong>' : ''}</small></span><b>${h.count}</b></button></li>`).join('')}</ul>${found.length > n ? '<button type="button" class="flat" id="more">Mehr zeigen</button>' : ''}`;
@@ -210,8 +210,8 @@ function setsTab() {
 /** Ein Set ansehen: vor dem Übernehmen fehlende Teile abziehen, danach wieder entfernen. */
 function setPage(s, mine = false) {
   const n = known(s), odd = s.lots.reduce((a, l) => a + (PART[l[0]].extra ? l[2] : 0), 0), have = s.lots.map((l) => l[2]), twice = !mine && store.sets.some((x) => x.nr === s.nr);
-  page(`<div class="page"><div class="bar">${BACK}<h2>Set ${esc(s.nr)}</h2></div><div class="body"><div class="setinfo"><h3>${esc(s.name)}</h3><p>${s.year}, ${many(s.count, 'Teil', 'Teile')} laut Liste. ${mine ? `${many(n, 'Teil', 'Teile')} davon hast du übernommen.` : !n ? 'Welche das sind, weiß ich leider nicht.' : boxed(s) >= s.count ? 'Ich kenne sie alle.' : `Davon kenne ich ${boxed(s)}.`}</p>${odd ? `<p>${many(odd, 'Teil ist ein Sonderteil und steht', 'Teile sind Sonderteile und stehen')} unten. Ich zähle sie mit, baue eigene Modelle aber nur aus den übrigen.</p>` : ''}${twice ? '<p><b>Dieses Set hast du schon eingetragen.</b> Übernimm es nur, wenn du es noch einmal hast.</p>' : ''}${!mine && n ? '<p>Fehlt etwas? Dann zieh es hier ab.</p>' : ''}</div>
-  ${[false, true].map((x) => [x, s.lots.map((l, i) => [l, i]).filter(([l]) => !!PART[l[0]].extra === x).sort(([a], [b]) => (x ? GROUPS.indexOf(PART[a[0]].group) - GROUPS.indexOf(PART[b[0]].group) : 0))]).filter(([, l]) => l.length).map(([x, l]) => `${x ? `<h3>Sonderteile und Figuren <span>${odd}</span></h3>` : ''}<ul class="lots">${l.map(([[id, c, k], i]) => `<li data-i="${i}"><img alt="" data-c="${c}"><span>${PART[id].name}${PART[id].en ? `<small class="en">${PART[id].en}</small>` : ''}<small>${colorName(c)}</small></span>${mine ? `<b>${k}</b>` : `<button data-d="-1" aria-label="Eins weniger">−</button><b></b><button data-d="1" aria-label="Eins mehr">+</button>`}</li>`).join('')}</ul>`).join('')}</div>
+  page(`<div class="page"><div class="bar">${BACK}<h2>Set ${esc(s.nr)}</h2></div><div class="body"><div class="setinfo"><h3>${esc(s.name)}</h3><p>${s.year}, ${many(s.count, 'Teil', 'Teile')} laut Liste. ${mine ? `${many(n, 'Teil', 'Teile')} davon hast du übernommen.` : !n ? 'Welche das sind, weiß ich leider nicht.' : boxed(s) >= s.count ? 'Ich kenne sie alle.' : `Davon kenne ich ${boxed(s)}.`}</p>${odd ? `<p>${many(odd, 'Teil ist ein Sonderteil und steht', 'Teile sind Sonderteile und stehen')} unten. Ich zähle sie mit, baue damit aber nur, wenn du es beim Entwerfen einschaltest.</p>` : ''}${twice ? '<p><b>Dieses Set hast du schon eingetragen.</b> Übernimm es nur, wenn du es noch einmal hast.</p>' : ''}${!mine && n ? '<p>Fehlt etwas? Dann zieh es hier ab.</p>' : ''}</div>
+  ${[false, true].map((x) => [x, s.lots.map((l, i) => [l, i]).filter(([l]) => !!PART[l[0]].extra === x).sort(([a], [b]) => (x ? GROUPS.indexOf(PART[a[0]].group) - GROUPS.indexOf(PART[b[0]].group) : 0))]).filter(([, l]) => l.length).map(([x, l]) => `${x ? `<h3>Sonderteile und Figuren <span>${odd}</span></h3>` : ''}<ul class="lots">${l.map(([[id, c, k], i]) => `<li data-i="${i}"><img alt="" data-p="${id}" data-c="${c}"><span>${PART[id].name}${PART[id].en ? `<small class="en">${PART[id].en}</small>` : ''}<small>${colorName(c)}</small></span>${mine ? `<b>${k}</b>` : `<button data-d="-1" aria-label="Eins weniger">−</button><b></b><button data-d="1" aria-label="Eins mehr">+</button>`}</li>`).join('')}</ul>`).join('')}</div>
   <div class="dock"><p id="sum"></p>${mine ? '<button class="flat" id="del">Set entfernen</button>' : `<button class="brick red" id="take" ${n ? '' : 'disabled'}>Übernehmen</button>`}</div></div>`, () => parts());
   const seen = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { seen.unobserve(e.target); const [id, c] = s.lots[e.target.dataset.i]; $('img', e.target).src = pic(id, c); } }, { root: $('.body'), rootMargin: '300px' });
   for (const li of all('.lots li')) seen.observe(li);
@@ -246,7 +246,7 @@ function detail(id, done) {
   const draw = () => {
     const s = store.stock[id] ?? {}, known = store.weight[id] ?? p.g;
     const y = sheet.open ? sheet.scrollTop : 0;
-    dialog(`<img class="big" src="${pic(id, Object.keys(s).find((c) => c !== ANY) ?? 'hellgrau')}" alt="" data-c="${Object.keys(s).find((c) => c !== ANY) ?? 'hellgrau'}"><h3>${p.name}</h3>${p.en ? `<p>${p.en}</p><p>Das ist ein Sonderteil. Ich zähle es mit, baue damit aber keine eigenen Modelle.</p>` : ''}${p.nr ? `<p>Innen im Teil steht oft die Nummer ${p.nr}.</p>` : ''}
+    dialog(`<img class="big" src="${pic(id, Object.keys(s).find((c) => c !== ANY) ?? 'hellgrau')}" alt="" data-c="${Object.keys(s).find((c) => c !== ANY) ?? 'hellgrau'}"><h3>${p.name}</h3>${p.en ? `<p>${p.en}</p><p>${p.shape === 'none' ? 'Das ist ein Sonderteil. Ich zähle es mit, kann damit aber noch nicht bauen.' : 'Das ist ein Sonderteil. Ich baue damit, wenn du es beim Entwerfen einschaltest.'}</p>` : ''}${p.nr ? `<p>Innen im Teil steht oft die Nummer ${p.nr}.</p>` : ''}
     <ul class="cnt">${Object.entries(s).map(([c, n]) => `<li><i style="--k:${COLORS[c]?.[1] ?? '#fff'}"></i><span>${colorName(c)}</span><button data-c="${c}" data-d="-1" aria-label="${colorName(c)}: eins weniger">−</button><input type="number" min="0" max="9999" inputmode="numeric" value="${n}" data-c="${c}" aria-label="Anzahl ${colorName(c)}"><button data-c="${c}" data-d="1" aria-label="${colorName(c)}: eins mehr">+</button></li>`).join('') || '<li>Davon ist noch nichts eingetragen.</li>'}</ul>
     <div class="scale"><label for="wcol">Farbe zum Dazuzählen</label><select id="wcol">${[ANY, ...Object.keys(COLORS)].map((c) => `<option value="${c}" ${c === paint ? 'selected' : ''}>${colorName(c)}</option>`).join('')}</select><span></span><button class="flat" id="plus1">1 dazu</button></div>
     <h3>Mit der Waage zählen</h3><p>${known ? `Ein Stück wiegt etwa ${String(known).replace('.', ',')} g. Genauer wird es, wenn du einmal 20 Stück wiegst.` : 'Wiege zuerst 20 Stück, damit ich das Gewicht kenne.'}</p>
@@ -276,13 +276,24 @@ function lists() {
 }
 
 /* ---------- Entwerfen ---------- */
+/** Auswahl, ob Figuren, Tiere, Pflanzen und Zubehör mit aufs Modell kommen. Gilt auch für Entwürfe mit Gemini. */
+const SPECIAL = '<h3>Mit Sonderteilen?</h3><div class="seg" id="special"><button data-s="">Nein</button><button data-s="mine">Ja, nur mit meinen</button><button data-s="all">Ja, mit allen</button></div><p class="tip" id="odd" role="status"></p>';
+function special() {
+  const own = Object.keys(store.stock).reduce((a, id) => a + (PART[id].shape !== 'none' && PART[id].extra ? total(store.stock, id) : 0), 0);
+  const draw = () => {
+    for (const b of all('#special button')) b.setAttribute('aria-pressed', b.dataset.s === store.special);
+    $('#odd').textContent = !store.special ? 'Figuren, Tiere, Pflanzen und Zubehör bleiben weg.' : store.special === 'all' ? 'Figuren, Tiere, Pflanzen und Zubehör kommen dazu. Was dir davon fehlt, steht in der Teileliste.' : own ? `${many(own, 'Sonderteil', 'Sonderteile')} aus deinem Bestand kann ich verbauen, zum Beispiel Figuren und Zubehör.` : 'Du hast noch keine Sonderteile, die ich verbauen kann. Trag zuerst ein Set ein.';
+  };
+  for (const b of all('#special button')) b.onclick = () => { sound.click(); store.special = b.dataset.s; save(); draw(); };
+  draw();
+}
 let kind = 'haus', big = 0, free = false, ideas = [], picked = false, hue = '', style = '', wish = '';
 const typePics = {};
 function design() {
   page(`<div class="page"><div class="bar">${BACK}<h2>Neues Modell</h2></div><div class="body"><form class="setbox" id="wishform"><label for="wish">Was willst du bauen?</label><div><input id="wish" type="text" enterkeyhint="go" autocomplete="off" maxlength="80" placeholder="zum Beispiel: großes rotes Motorrad"></div><p id="got" role="status"></p><button type="button" class="flat" id="own">Etwas anderes mit Gemini entwerfen</button></form><h3>Oder such dir etwas aus</h3><div class="pick">${Object.entries(TYPES).map(([k, n]) => `<button data-k="${k}" class="box-${k}"><i hidden></i><img alt=""><b>${n}</b><small></small></button>`).join('')}</div>
   <h3>Wie groß?</h3><div class="seg" id="size">${SIZES.map((s, i) => `<button data-n="${i}">${s[0].toUpperCase() + s.slice(1)}</button>`).join('')}</div>
   <h3>Welche Farbe?</h3><select id="hue" aria-label="Hauptfarbe"><option value="">Egal</option>${Object.entries(COLORS).filter(([c]) => !isClear(c)).map(([c, [n]]) => `<option value="${c}">${n}</option>`).join('')}</select>
-  <h3>Mit welchen Steinen?</h3><div class="seg" id="free"><button data-f="">Nur mit meinen</button><button data-f="few">Wenig dazu­kaufen</button><button data-f="all">Fehlende auf­schreiben</button></div></div>
+  <h3>Mit welchen Steinen?</h3><div class="seg" id="free"><button data-f="">Nur mit meinen</button><button data-f="few">Wenig dazu­kaufen</button><button data-f="all">Fehlende auf­schreiben</button></div>${SPECIAL}</div>
   <div class="dock"><p id="say"></p><button class="brick red" id="go">Entwerfen</button></div></div>`);
   const fits = {};
   const draw = () => {
@@ -313,7 +324,7 @@ function design() {
   for (const b of all('#free button')) b.onclick = () => { sound.click(); free = b.dataset.f === 'all' || b.dataset.f; draw(); };
   $('#go').onclick = () => { sound.click(); invent(); };
   let gone = false; leave = () => (gone = true);
-  draw();
+  draw(); special();
   (async () => {
     const rest = () => new Promise((r) => setTimeout(r));
     // Bilder nacheinander, damit die Seite sofort da ist.
@@ -356,7 +367,7 @@ async function polish(idea, old) {
     const t = await ai.ask(review(about || first.title, store.stock, old.slice(0, 8000), idea.name), { shot: still(first.pieces, 640, 640), stop: job.signal, deep: store.deep }); if (!here()) return;
     const r = readIdea(t); if (!r.parts.some((g) => g.kind !== 'punkt')) return say(/passt/i.test(t) ? 'Gemini findet: Das passt so.' : '');
     r.name ||= idea.name; say('Steinwerk baut die verbesserte Fassung.');
-    const [m] = await generate({ kind: 'idee', size, stock: store.stock, free, idea: r.parts }, { ms: 6000, stop: () => !here() }); if (!here()) return;
+    const [m] = await generate({ kind: 'idee', size, stock: store.stock, free, special: store.special, idea: r.parts }, { ms: 6000, stop: () => !here() }); if (!here()) return;
     // Nur zeigen, was mit den vorhandenen Steinen auch mithält.
     if (!m || m.kept < 0.85 || (first.match !== undefined && m.off > first.match + 0.05)) return say('Die neue Fassung wäre mit deinen Steinen nicht besser.');
     const { kept, off, ...bare } = m; set.push({ ...bare, title: r.name || first.title, idea: r, text: t, tag: 'Verbessert' }); say('');
@@ -391,7 +402,7 @@ function gemini() {
   ${live ? '<li hidden>' : '<li>'}<h3>Zu Gemini und zurück</h3><p>Füg den Auftrag bei Gemini ein und schick ihn ab. Ein Bild als Vorlage kannst du mit anhängen. Kopier dann die Antwort.</p><div class="row"><a class="flat" href="https://gemini.google.com/app" target="_blank" rel="noopener noreferrer">Gemini öffnen</a></div></li>
   ${live ? '<li hidden>' : '<li>'}<h3>Antwort einfügen</h3><textarea id="answer" aria-label="Antwort von Gemini" placeholder="Hier lange drücken und „Einfügen“ wählen" spellcheck="false"></textarea><p id="heard" role="status"></p></li></ol>
   <h3>Wie groß?</h3><div class="seg" id="size">${SIZES.map((t, i) => `<button data-n="${i}">${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}</div>
-  <h3>Mit welchen Steinen?</h3><div class="seg" id="free"><button data-f="">Nur mit meinen</button><button data-f="few">Wenig dazu­kaufen</button><button data-f="all">Fehlende auf­schreiben</button></div>
+  <h3>Mit welchen Steinen?</h3><div class="seg" id="free"><button data-f="">Nur mit meinen</button><button data-f="few">Wenig dazu­kaufen</button><button data-f="all">Fehlende auf­schreiben</button></div>${SPECIAL}
   ${live ? '<h3>Wie lange nachdenken?</h3><div class="seg" id="deep"><button data-d="">Schnell</button><button data-d="1">Gründlich, dauert länger</button></div>' : ''}</div>
   <div class="dock"><p>${live ? 'Gemini entwirft, Steinwerk baut, Gemini bessert nach.' : 'Gefällt es dir nicht? Sag Gemini, was anders werden soll, und füg die neue Antwort ein.'}</p><button class="brick red" id="go">Entwerfen</button></div></div>`, design);
   const field = $('#about'), box = $('#answer'), heard = $('#heard'); field.value = about; box.value = answer; field.oninput = () => { about = field.value; $('#full').hidden = true; };
@@ -411,7 +422,7 @@ function gemini() {
   for (const b of all('#free button')) b.onclick = () => { sound.click(); free = b.dataset.f === 'all' || b.dataset.f; draw(); };
   for (const b of all('#deep button')) b.onclick = () => { sound.click(); store.deep = !!b.dataset.d; save(); draw(); };
   $('#go').onclick = () => { sound.click(); if (live) { if (!about.trim()) { toast('Schreib zuerst, was es werden soll.'); return field.focus(); } return direct(order(about, store.stock)); } const r = read(); if (r) return invent(r); if (!answer.trim()) toast('Füg zuerst die Antwort von Gemini ein.'); heard.scrollIntoView({ block: 'center' }); };
-  draw();
+  draw(); special();
 }
 /** idea: gelesene Antwort aus dem Kopier-Weg, sonst das gewählte Modell. */
 async function invent(idea = null) {
@@ -422,10 +433,10 @@ async function invent(idea = null) {
   $('button', w).onclick = () => { off = true; w.remove(); };
   let r = [], size = big;
   const pause = new Promise((f) => setTimeout(f, 700));
-  if (!idea) r = await generate({ kind, size, stock: store.stock, free, color: hue || undefined, style: style || undefined }, { ms: isBig(kind) ? 12000 : 3000, stop: () => off });
+  if (!idea) r = await generate({ kind, size, stock: store.stock, free, special: store.special, color: hue || undefined, style: style || undefined }, { ms: isBig(kind) ? 12000 : 3000, stop: () => off });
   // Reichen die Steine nicht, wird eine eigene Idee eben kleiner.
   else for (const n of [big, ...[2, 1, 0].filter((k) => k < big), ...[1, 2].filter((k) => k > big)]) {
-    const t = await generate({ kind: 'idee', size: n, stock: store.stock, free, idea: idea.parts }, { ms: 7000, stop: () => off }); if (off) break;
+    const t = await generate({ kind: 'idee', size: n, stock: store.stock, free, special: store.special, idea: idea.parts }, { ms: 7000, stop: () => off }); if (off) break;
     // Gehen in dieser Größe die passenden Farben aus, sieht es eine Nummer kleiner besser aus.
     if (t.length && (!r.length || t[0].off < r[0].off - 0.06)) { r = t; size = n; }
     if (r.length && (free || r[0].off < 0.2 || n === 0)) break;
@@ -433,7 +444,7 @@ async function invent(idea = null) {
   await pause;
   if (off) return;
   // Kennt Steinwerk das Motiv selbst, kommt ein eigener Entwurf dazu.
-  const own = idea && r.length ? readWish(about || idea.name || '') : null, extra = own?.kind && !own.more ? await generate({ kind: own.kind, size, stock: store.stock, free, color: own.color, style: own.style }, { ms: 2500, want: 1, stop: () => off }) : [];
+  const own = idea && r.length ? readWish(about || idea.name || '') : null, extra = own?.kind && !own.more ? await generate({ kind: own.kind, size, stock: store.stock, free, special: store.special, color: own.color, style: own.style }, { ms: 2500, want: 1, stop: () => off }) : [];
   if (off) return;
   if (!r.length) { w.remove(); toast(free ? 'Das hat diesmal nicht geklappt. Versuch es noch einmal.' : 'Dafür reichen deine Steine nicht. Nimm eine andere Größe oder „Wenig dazukaufen“.'); return false; }
   ideas = (extra.length ? r.slice(0, 2) : r).map(({ kept, off, ...m }) => ({ ...m, ...(idea && { match: off }), title: idea ? idea.name || 'Meine Idee' : TYPES[m.kind], size, ...(idea && { idea, text: answer }) })); for (const { kept, off, ...m } of extra) ideas.push({ ...m, title: TYPES[m.kind], mix: idea, tag: 'Steinwerk' }); sound.hooray(); model(0);
@@ -451,8 +462,8 @@ function lots(pieces, idx = pieces.map((_, i) => i)) {
 const label = (l) => (l.any ? 'Farbe egal' : colorName(l.c));
 function model(i, saved = null) {
   shown = i;
-  const m = saved ?? ideas[i], lack = missing(m.pieces, store.stock), short = lack.reduce((a, l) => a + l.n, 0);
-  page(`<div class="world">${SKY}<div class="stage"></div></div><div class="hud"><div class="head">${BACK}<div><h2>${esc(m.title)}</h2><p>${m.pieces.length} Teile. ${short ? `Dir ${short === 1 ? 'fehlt' : 'fehlen'} noch ${short}.` : 'Du hast alles da.'}${totalAll(store.stock) ? '' : ' Es sind noch keine Steine eingetragen.'}</p><p id="polish" role="status"></p></div>
+  const m = saved ?? ideas[i], lack = missing(m.pieces, store.stock), short = lack.reduce((a, l) => a + l.n, 0), odd = m.pieces.filter((a) => PART[a.p].extra).length;
+  page(`<div class="world">${SKY}<div class="stage"></div></div><div class="hud"><div class="head">${BACK}<div><h2>${esc(m.title)}</h2><p>${m.pieces.length} Teile${odd ? `, davon ${many(odd, 'Sonderteil', 'Sonderteile')}` : ''}. ${short ? `Dir ${short === 1 ? 'fehlt' : 'fehlen'} noch ${short}.` : 'Du hast alles da.'}${totalAll(store.stock) ? '' : ' Es sind noch keine Steine eingetragen.'}</p><p id="polish" role="status"></p></div>
   ${saved ? '' : '<div class="seg" id="picks" style="flex:none;pointer-events:auto" hidden></div>'}</div>
   <div class="foot row"><button class="brick red" id="build">Nachbauen</button><button class="flat" id="bom">Teileliste</button>${saved ? '<button class="flat" id="del">Löschen</button>' : '<button class="flat" id="keep">Merken</button><button class="flat" id="more">Neu entwerfen</button>'}${m.idea ? '<button class="flat" id="mend">Mit Gemini verbessern</button>' : ''}</div></div>`, saved ? savedList : m.idea || m.mix ? gemini : design);
   if (!saved) picks(i); if (!saved && second) $('#polish').textContent = 'Gemini arbeitet noch an einer besseren Fassung.';
@@ -462,7 +473,7 @@ function model(i, saved = null) {
     sound.click(); const o = $('.bom'); if (o) return o.remove();
     const d = document.createElement('div'); d.className = 'bom';
     const need = new Map(lack.map((l) => [l.p + l.c, l.n]));
-    d.innerHTML = `<h3>${short ? 'Teile, fehlende markiert' : 'Das brauchst du'}</h3><ul>${lots(m.pieces).map((l) => { const f = need.get(l.p + stockColor(l)); return `<li><img src="${pic(l.p, l.c)}" alt=""><span>${PART[l.p].name}, ${label(l)}${f ? `<small>${f} ${f === 1 ? 'fehlt' : 'fehlen'}</small>` : ''}</span><b>${l.list.length}×</b></li>`; }).join('')}</ul>`;
+    d.innerHTML = `<h3>${short ? 'Teile, fehlende markiert' : 'Das brauchst du'}</h3><ul>${lots(m.pieces).map((l) => { const f = need.get(l.p + stockColor(l)); return `<li><img src="${pic(l.p, l.c)}" data-p="${l.p}" data-c="${l.c}" alt=""><span>${PART[l.p].name}, ${label(l)}${f ? `<small>${f} ${f === 1 ? 'fehlt' : 'fehlen'}</small>` : ''}</span><b>${l.list.length}×</b></li>`; }).join('')}</ul>`;
     $('.view').append(d);
   };
   if (saved) { let sure = false; $('#del').onclick = (e) => { if (!sure) { sure = true; e.target.textContent = 'Wirklich löschen?'; return; } store.saved = store.saved.filter((s) => s !== saved); keep(); savedList(); }; } else {
@@ -489,7 +500,7 @@ function build(m, back) {
   <div class="foot"><div class="no" role="status"></div><span class="sp"></span><button class="flat" id="lost" hidden>Hab ich nicht</button><button class="brick turn" id="prev">Zurück</button><button class="brick red turn" id="next">Weiter</button></div></div>`, back);
   // Das Modell bekommt den Platz zwischen Teilekasten und Knöpfen. Gemessen wird am vollsten
   // Schritt, damit es beim Weiterblättern nicht hin und her springt.
-  const card = (l, i, _, bare) => `<button data-i="${i}" aria-pressed="false"><img ${bare === true ? '' : `src="${pic(l.p, l.c)}"`} alt=""><b>${l.list.length}×</b><span>${PART[l.p].name}<br>${label(l)}</span></button>`;
+  const card = (l, i, _, bare) => `<button data-i="${i}" aria-pressed="false"><img ${bare === true ? '' : `src="${pic(l.p, l.c)}" data-p="${l.p}" data-c="${l.c}"`} alt=""><b>${l.list.length}×</b><span>${PART[l.p].name}<br>${label(l)}</span></button>`;
   const room = () => {
     const box = $('.need'), now = box.innerHTML;
     let r = { bottom: 0, right: 0 };

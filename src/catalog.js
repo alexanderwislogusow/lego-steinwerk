@@ -1,5 +1,6 @@
 import { MORE } from './more.js';
 import { describe } from './extra.js';
+import { BUILD } from './special-data.js';
 // Alle Teile, die die App kennt. Seltenere stehen in more.js. Maße: w (x) und d (z) in Noppen, h in Platten
 // (1 Stein = 3 Platten). nr ist die Nummer, die oft innen im Teil steht.
 // gen: was der Generator damit macht. 'box' füllt Flächen, 'alt' nur im
@@ -86,6 +87,7 @@ export function learn(id, info) {
   if (PART[id]) { for (const c in info[2]) PART[id].info[2][c] ??= info[2][c]; return; }
   EXTRAS.push((PART[id] = describe(id, [info[0], info[1], { ...info[2] }])));
 }
+for (const nr in BUILD) learn(`x:${nr}`, BUILD[nr]); // damit kann Steinwerk bauen, auch ohne Set
 export const GROUPS = [...new Set(P.map((p) => p.group))];
 
 export const ANY = 'egal';

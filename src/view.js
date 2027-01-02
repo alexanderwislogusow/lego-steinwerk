@@ -63,7 +63,46 @@ const END = (w, d, h, end) => {
 const nubs = (w, d, y, test = () => true) => { const o = []; for (let i = 0; i < w; i++) for (let j = 0; j < d; j++) if (test(i, j)) o.push(nub(i + 0.5, y, j + 0.5)); return o; };
 const arc = (z0, y0, z1, y1) => Array.from({ length: 11 }, (_, i) => { const a = (i / 10) * Math.PI / 2; return [z0 + (z1 - z0) * (1 - Math.cos(a)), y0 + (y1 - y0) * Math.sin(a)]; });
 
+const ball = (x, y, z, r, sx = 1, sy = 1, sz = 1) => at(new T.SphereGeometry(r, 16, 12).scale(sx, sy, sz), x, y, z), M = 0.5;
+/** Formen der Sonderteile. Vorne ist -z. Haare und Hüte reichen nach unten über den Kopf. */
+const DECO = {
+  legs: () => [...[0.06, 1.03].flatMap((x) => [rb(x, x + 0.91, 0, 1.62, 0.18, 0.86), rb(x, x + 0.91, 0, 0.35, 0.02, 0.6)]), rb(0.08, 1.92, 1.55, 1.85, 0.16, 0.86), bx(0.3, 1.7, 1.8, 2, 0.3, 0.75)],
+  torso: () => [hull([0.1, 0, 0.18], [1.9, 0, 0.18], [0.1, 0, 0.86], [1.9, 0, 0.86], [0.38, 1.5, 0.22], [1.62, 1.5, 0.22], [0.38, 1.5, 0.82], [1.62, 1.5, 0.82]), cy(1, 1.48, M, 0.26, 0.13), ...[-1, 1].flatMap((k) => [tube(0.19, [1 + k * 0.72, 1.25, 0.5], [1 + k * 0.98, 0.8, 0.5], [1 + k * 0.82, 0.45, 0.05], [1 + k * 0.56, 0.42, -0.25]), at(ro(new T.TorusGeometry(0.16, 0.07, 8, 16, 4.7), Math.PI / 2, 0, 0.8), 1 + k * 0.5, 0.42, -0.45)])],
+  head: () => [cy(M, 0, M, 0.3, 0.12), cy(M, 0.1, M, 0.44, 0.1, 0.38, 24), cy(M, 0.2, M, 0.44, 0.75, 0.44, 24), cy(M, 0.95, M, 0.34, 0.1, 0.44, 24), nub(M, 1.04, M), ball(0.35, 0.68, 0.08, 0.055), ball(0.65, 0.68, 0.08, 0.055), tube(0.03, [0.32, 0.43, 0.1], [M, 0.35, 0.05], [0.68, 0.43, 0.1])],
+  hair2: () => [at(new T.SphereGeometry(0.58, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.5).scale(1, 0.75, 1), M, -0.2, M + 0.04), rb(0.05, 0.95, -0.75, -0.1, 0.6, 1.06), ...[0, 0.88].map((x) => rb(x, x + 0.12, -0.6, -0.1, 0.25, 0.9))],
+  cap: () => [at(new T.SphereGeometry(0.56, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.5).scale(1, 0.8, 1), M, -0.22, M), cy(M, -0.28, M, 0.57, 0.08, 0.57, 24), rb(0.12, 0.88, -0.28, -0.2, -0.4, 0.2)],
+  tophat: () => [cy(M, -0.25, M, 0.68, 0.08, 0.68, 24), cy(M, -0.2, M, 0.47, 0.85, 0.5, 24)],
+  helm: () => [at(new T.SphereGeometry(0.6, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), M, -0.35, M), rb(-0.08, 1.08, -0.95, -0.3, 0.55, 1.1), ...[-0.1, 0.98].map((x) => rb(x, x + 0.12, -0.9, -0.3, 0.1, 0.9))],
+  tool: (w, d, h, P) => { const e = P.info?.[1] ?? '', s = cy(M, 0, M, 0.08, h, 0.08, 10), is = (t) => new RegExp(t, 'i').test(e); return is('sword|katana|cutlass|scimitar|rapier|knife|dagger') ? [cy(M, 0.1, M, 0.08, 0.6, 0.08, 10), bx(0.25, 0.75, 0.68, 0.76, 0.4, 0.6), hull([0.38, 0.76, M], [0.62, 0.76, M], [M, 0.76, 0.45], [M, 0.76, 0.55], [0.4, h - 0.3, M], [0.6, h - 0.3, M], [M, h, M], [M, h - 0.3, 0.46], [M, h - 0.3, 0.54])] : is('axe') ? [s, hull([0.45, h - 0.6, 0.46], [0.45, h - 0.6, 0.54], [0.45, h - 0.15, 0.46], [0.45, h - 0.15, 0.54], [0, h - 0.85, M], [0, h + 0.05, M])] : is('shovel') ? [s, rb(0.25, 0.75, h - 0.8, h, 0.44, 0.56)] : is('broom') ? [s, rb(0.05, 0.95, 0, 0.35, 0.3, 0.7)] : is('hammer|mallet') ? [s, at(ro(cy(0, -0.35, 0, 0.18, 0.7), 0, 0, Math.PI / 2), M, h - 0.18, M)] : is('wrench|spanner') ? [s, at(new T.TorusGeometry(0.16, 0.08, 8, 16, 4.6), M, h, M)] : is('pan') ? [cy(M, 0, M, 0.08, 0.9, 0.08, 10), at(ro(cy(0, 0, 0, 0.42, 0.14, 0.38, 24), Math.PI / 2), M, h - 0.3, 0.43)] : [s, cy(M, h - 0.45, M, 0.15, 0.45, 0.01, 10)]; },
+  tree: (w, d, h) => [cy(w / 2, 0, d / 2, 0.95, 0.3), cy(w / 2, 0, d / 2, 0.35, h * 0.5, 0.25), ball(w / 2, h * 0.68, d / 2, 1.75, 1, h * 0.18 / 1.0 / 1.3, 1), ...[[1.1, 0.5, 1], [2.9, 0.55, 1.2], [1.2, 0.52, 2.9], [2.9, 0.48, 2.8]].map(([x, y, z]) => ball(x, h * y, z, 0.95)), ball(w / 2, h * 0.86, d / 2, 0.95)],
+  pine: (w, d, h) => [cy(w / 2, 0, d / 2, w * 0.22, h * 0.15), ...[0, 1, 2, 3].map((i) => cy(w / 2, h * (0.1 + i * 0.21), d / 2, (w / 2 - 0.03) * (1 - i * 0.2), h * 0.27, 0.12, 9))],
+  bush: (w, d, h) => [cy(1, 0, 1, 0.8, 0.3), ...[0, 1, 2, 3].flatMap((i) => [0, 1, 2, 3, 4].map((k) => { const a = (k * 2 * Math.PI) / 5 + i * 0.6, q = 0.55 - i * 0.1; return ball(1 + Math.cos(a) * q, 0.45 + (i * (h - 0.9)) / 4, 1 + Math.sin(a) * q, 0.42 - i * 0.03); })), ball(1, h - 0.45, 1, 0.45)],
+  sprout: () => [cy(M, 0, M, 0.45, 0.3), ...[0.5, 2.6, 4.7].map((a) => hull(...[[0.1, 0.2, 0], [0.6, 0.55, 0.26], [0.6, 0.55, -0.26], [1.05, 0.5, 0], [0.55, 0.68, 0]].map(([x, y, z]) => [M + x * Math.cos(a) - z * Math.sin(a), y, M + x * Math.sin(a) + z * Math.cos(a)])))],
+  bale: (w, d, h) => [rb(G, w - G, 0, h, G, d - G), ...nubs(w, d, h), ...[0.25, 0.45].map((y) => bx(-0.01, w + 0.01, y, y + 0.06, -0.01, d + 0.01))],
+  frog: () => [ball(M, 0.3, 0.55, 0.42, 1, 0.7, 1), ball(M, 0.45, 0.25, 0.28, 1.1, 0.7, 1), ball(0.32, 0.65, 0.2, 0.11), ball(0.68, 0.65, 0.2, 0.11), ...[0.08, 0.92].flatMap((x) => [ball(x, 0.15, 0.7, 0.24, 0.6, 0.6, 1.2), ball(x, 0.07, 0.12, 0.13, 1, 0.5, 1.4)])],
+  bird: () => [cy(M, 0, M, 0.3, 0.2), ball(M, 0.7, M, 0.35, 0.9, 1.4, 1), ball(M, 1.25, 0.38, 0.27), hull([0.4, 1.3, 0.16], [0.6, 1.3, 0.16], [M, 1.15, 0.14], [M, 1.08, -0.08]), hull([0.3, 0.6, 0.7], [0.7, 0.6, 0.7], [0.35, -0.1, 1.15], [0.65, -0.1, 1.15], [M, 0.5, 0.85]), ...[0.16, 0.84].map((x) => ball(x, 0.68, 0.55, 0.28, 0.35, 1.5, 1))],
+  crab: () => [ball(M, 0.28, M, 0.45, 1.1, 0.6, 0.85), ball(0.35, 0.58, 0.25, 0.08), ball(0.65, 0.58, 0.25, 0.08), ...[-1, 1].flatMap((k) => [tube(0.08, [M + k * 0.4, 0.25, 0.35], [M + k * 0.65, 0.25, 0.1], [M + k * 0.5, 0.25, -0.15]), ball(M + k * 0.45, 0.25, -0.2, 0.17), ...[0.5, 0.75].map((z) => tube(0.05, [M + k * 0.4, 0.25, z], [M + k * 0.62, 0.3, z + 0.03], [M + k * 0.72, 0.02, z + 0.06]))])],
+  chair: () => [rb(0.1, 1.9, 0.5, 0.72, 0.1, 1.9), rb(0.1, 1.9, 0.6, 2, 1.7, 1.9), rb(0.3, 1.7, 0, 0.55, 0.3, 1.7), nub(0.5, 0.72, 0.5), nub(1.5, 0.72, 0.5)],
+  crate: (w, d, h) => [rb(0.08, w - 0.08, 0, h - 0.15, 0.08, d - 0.08), rb(G, w - G, h - 0.25, h, G, d - G), rb(G, w - G, 0, 0.2, G, d - G), ...[G, w - 0.2].flatMap((x) => [G, d - 0.2].map((z) => bx(x, x + 0.18, 0, h, z, z + 0.18)))],
+  barrel: (w, d, h) => [cy(1, 0, 1, 0.72, h / 2, 0.97, 24), cy(1, h / 2, 1, 0.97, h / 2, 0.72, 24), ...[0.2, 0.75].map((k) => at(ro(new T.TorusGeometry(0.87, 0.05, 8, 28), Math.PI / 2), 1, h * k + 0.06, 1))],
+  bucket: () => [at(new T.LatheGeometry([[0, 0.02], [0.32, 0.02], [0.45, 0.95], [0.5, 0.95], [0.5, 1.03], [0.38, 1.03], [0.27, 0.15], [0, 0.15]].map((p) => new T.Vector2(...p)), 24), M, 0, M)],
+  goblet: () => [at(new T.LatheGeometry([[0, 0], [0.4, 0], [0.38, 0.12], [0.12, 0.25], [0.1, 0.5], [0.4, 0.75], [0.42, 1.15], [0.34, 1.15], [0.3, 0.8], [0, 0.65]].map((p) => new T.Vector2(...p)), 24), M, 0, M)],
+  cup: () => [at(new T.LatheGeometry([[0, 0], [0.36, 0], [0.36, 0.75], [0.28, 0.75], [0.28, 0.15], [0, 0.15]].map((p) => new T.Vector2(...p)), 24), M, 0, M), at(new T.TorusGeometry(0.2, 0.06, 8, 16), 0.95, 0.38, M)],
+  bottle: () => [at(new T.LatheGeometry([[0, 0], [0.38, 0], [0.38, 0.8], [0.15, 1.1], [0.15, 1.5], [0, 1.5]].map((p) => new T.Vector2(...p)), 24), M, 0, M)],
+  scoop: (w, d, h) => [profile([[G, 0], [d - G, 0], [d - G, 0.4], [0.6, h], [G, h]], 0.1, w - 0.1), ...[0.3, 0.6, 0.9].map((y) => bx(0.2, w - 0.2, y, y + 0.1, -0.06, 0.05))],
+  wheelstand: (w, d) => [rb(G, w - G, 0, 0.4, G, d - G), hull([0.7, 0.4, 0.3], [1.3, 0.4, 0.3], [0.7, 0.4, 0.8], [1.3, 0.4, 0.8], [0.85, 1.3, 0.25], [1.15, 1.3, 0.25], [0.85, 1.3, 0.45], [1.15, 1.3, 0.45]), at(ro(new T.TorusGeometry(0.55, 0.08, 10, 28), -1), 1, 1.45, 0.35), at(ro(bx(-0.5, 0.5, -0.06, 0.06, -0.04, 0.04), -1), 1, 1.45, 0.35)],
+  tap: () => [cy(M, 0, M, 0.4, 0.3), cy(M, 0.3, M, 0.2, 0.75), tube(0.15, [M, 0.65, M], [M, 0.68, 0.05], [M, 0.4, -0.15]), rb(0.2, 0.8, 1, 1.12, 0.4, 0.6)],
+  lever: () => [cy(M, 0, M, 0.47, 0.3), ball(M, 0.35, M, 0.28), tube(0.08, [M, 0.3, M], [M, 0.9, 0.62], [M, 1.45, 0.75]), ball(M, 1.5, 0.76, 0.12)],
+  swirl: () => [cy(M, 0, M, 0.47, 0.2), ...[[0.44, 0.28], [0.33, 0.46], [0.21, 0.62]].map(([r, y]) => at(ro(new T.TorusGeometry(r * 0.6, r * 0.42, 10, 22), Math.PI / 2), M, y, M)), cy(M, 0.62, M, 0.14, 0.25, 0.01)],
+  fez: () => [cy(M, 0, M, 0.58, 0.78, 0.44, 28)],
+  scope: () => [cy(M, 0, M, 0.45, 0.35), cy(M, 0.35, M, 0.34, 0.9), cy(M, 1.25, M, 0.27, 0.72), nub(M, 1.9, M)],
+  pillar: (w, d, h) => [cy(M, 0, M, 0.47, 0.35), cy(M, 0.3, M, 0.3, h - 0.6), cy(M, h - 0.35, M, 0.47, 0.35), nub(M, h, M)],
+  stump: (w, d, h) => [cy(1, 0, 1, 0.97, 0.25, 0.97, 30), cy(1, 0.25, 1, 0.97, h - 0.25, 0.55, 30), nub(1, h, 1)],
+  jar: (w, d, h) => [cy(1, 0, 1, 0.9, h - 0.9, 0.9, 30), at(new T.SphereGeometry(0.9, 24, 10, 0, Math.PI * 2, 0, Math.PI / 2), 1, h - 0.9, 1), nub(1, h - 0.03, 1)],
+  rail: (w, d, h) => [rb(G, w - G, 0, 0.3, 0.15, 0.85), rb(G, w - G, h - 0.35, h, 0.15, 0.85), ...Array.from({ length: w }, (_, i) => [cy(i + 0.5, 0.3, M, 0.14, h - 0.6, 0.14, 12), ball(i + 0.5, h / 2, M, 0.24), nub(i + 0.5, h, M)]).flat()]
+};
 const SHAPES = {
+  ...DECO,
   box: (w, d, h) => [rb(G, w - G, 0, h, G, d - G), ...nubs(w, d, h)],
   jumper: (w, d, h) => [rb(G, w - G, 0, h, G, d - G), nub(w / 2, h, d / 2)],
   handleplate: (w, d, h) => [...SHAPES.box(w, d, h), bx(-0.35, 0, 0.1, 0.3, 0.1, 0.25), bx(-0.35, 0, 0.1, 0.3, 0.75, 0.9), at(ro(cy(0, -0.5, 0, 0.13, 1), Math.PI / 2), -0.4, 0.2, 0.5)],
@@ -312,7 +351,13 @@ const pics = {}; let studio;
 /** Für Sonderteile ohne Foto oder ohne Internet: ein Kästchen in der Farbe des Teils. */
 export const blank = (color) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 50"><path d="M9 19 30 9l21 10v17L30 46 9 36z" fill="${(COLORS[color] ?? COLORS.hellgrau)[1]}" stroke="#22262a" stroke-opacity=".45" stroke-width="2" stroke-dasharray="4 3" stroke-linejoin="round"/></svg>`);
 export function pic(id, color) {
-  if (PART[id].extra) { const f = PART[id].info[2], u = f[color] ?? Object.values(f)[0]; return u ? longUrl(u) : blank(color); }
+  const P = PART[id];
+  if (P.extra) { const f = P.info[2], u = f[color] ?? (P.shape === 'none' && Object.values(f)[0]); return u ? longUrl(u) : P.shape === 'none' ? blank(color) : draw(id, color); }
+  return draw(id, color);
+}
+/** Gezeichnetes Bild, auch als Ersatz, wenn ein Foto nicht geladen werden kann. */
+export function draw(id, color) {
+  if (PART[id].shape === 'none') return blank(color);
   const c = COLORS[color] ? color : 'hellgrau', key = id + c;
   if (pics[key]) return pics[key];
   if (!canShow()) return 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect x="1" y="3" width="8" height="5" fill="${COLORS[c][1]}"/></svg>`);

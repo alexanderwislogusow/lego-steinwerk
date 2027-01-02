@@ -105,3 +105,6 @@ a.flat{color:var(--ink);text-decoration:none;display:inline-flex;align-items:cen
 .wait .clock{margin:-12px 0 0;font-variant-numeric:tabular-nums}
 #polish{font-size:14px;margin-top:4px}#polish:empty{display:none}#picks[hidden]{display:none}
 #picks{max-width:100%}#picks button{width:auto;min-width:44px;flex:1 0 auto;padding-inline:11px}@media(max-width:350px){#picks button{font-size:13px;padding-inline:8px}}
+
+.tip{margin:-8px 0 18px;max-width:640px;background:#fff;border-radius:5px;padding:9px 14px;box-shadow:var(--up)}
+.bom img[src^="https:"],.need img[src^="https:"]{background:#fff;border-radius:4px;object-fit:contain}

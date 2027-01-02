@@ -6,6 +6,7 @@ import { gunzipSync } from 'node:zlib';
 import { pathToFileURL } from 'node:url';
 import { PARTS, PART, COLORS } from '../src/catalog.js';
 import { shortUrl } from '../src/extra.js';
+import { THINGS } from '../src/special.js';
 
 /** Andere Nummern für dasselbe Teil (Formvarianten) und Teile ohne eigene Nummer im Katalog. */
 export const ALIAS = {
@@ -96,6 +97,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   rmSync('public/sets', { recursive: true, force: true }); mkdirSync('public/sets', { recursive: true }); let size = 0;
   files.forEach((f, i) => { const s = `export default ${JSON.stringify(f).replace(/\],"/g, '],\n"')};\n`; size += s.length; writeFileSync(`public/sets/${String(i).padStart(2, '0')}.js`, s); });
   const more = `export const parts=${JSON.stringify(extra.parts)};\nexport const kinds=${JSON.stringify(extra.kinds)};\n`; size += more.length; writeFileSync('public/sets/extra.js', more);
+  // Womit Steinwerk bauen kann, steckt mit Farben und Fotos fest in der App.
+  const look = {}; for (const p of extra.parts.split('\n')) { const [nr, cat, en] = p.split('\t'); look[nr] = [+cat, en, {}]; } const nrs = Object.keys(look).length && extra.parts.split('\n').map((p) => p.split('\t')[0]);
+  for (const k of extra.kinds.split('\n')) { const [i, c, img] = k.split('\t'), l = look[nrs[parseInt(i, 36)]][2]; l[c] ||= img; }
+  writeFileSync('src/special-data.js', `// Erzeugt von tools/sets.mjs: [Kategorie, Name, { Farbe: Foto }] der Teile aus special.js.\nexport const BUILD = ${JSON.stringify(Object.fromEntries(Object.keys(THINGS).filter((n) => look[n]).map((n) => [n, look[n]])))};\n`);
   // Namen und Themen für die Suche, ohne Sets, aus denen ich kein Teil kenne. Neue zuerst: Nummer, Name, Jahr, Teile, Thema, davon bekannt.
   const th = Object.fromEntries([...table(t.themes)].map((x) => [x.id, x])), path = (id) => { const x = th[id]; return x ? (x.parent_id && th[x.parent_id] ? `${path(x.parent_id)} / ${x.name}` : x.name) : 'Ohne Thema'; }, themes = [];
   const rows = [...full].filter(([, o]) => o.lots.size + o.other.size + o.figs.size).map(([num, { s, lots, other, figs }]) => { const p = path(s.theme_id); let i = themes.indexOf(p); if (i < 0) i = themes.push(p) - 1; return [num.replace(/-1$/, ''), s.name.replace(/\s+/g, ' '), +s.year, +s.num_parts, i, [lots, other, figs].flatMap((m) => [...m.values()]).reduce((a, b) => a + b, 0)]; }).sort((a, b) => b[2] - a[2]);
