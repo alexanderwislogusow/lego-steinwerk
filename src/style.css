@@ -109,3 +109,4 @@ a.flat{color:var(--ink);text-decoration:none;display:inline-flex;align-items:cen
 .tip{margin:-8px 0 18px;max-width:640px;background:#fff;border-radius:5px;padding:9px 14px;box-shadow:var(--up)}
 .bom img[src^="https:"],.need img[src^="https:"]{background:#fff;border-radius:4px;object-fit:contain}
 .lots span{hyphens:auto;overflow-wrap:anywhere}
+#advice+h3{margin-top:18px}.lots.own strong{display:block;color:#0b6b2e;font-size:15px}

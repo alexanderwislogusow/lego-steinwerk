@@ -59,6 +59,54 @@ export function gear(s, places, W) {
   places.forEach((x, i) => { const c = s.color(hold, 'reifen'); s.mount(s.add({ p: hold, c: c.c, x: d === 4 && i ? x + 1 : x, y: 0, z: (W - d) / 2, r: 0, ...(c.any && { any: true }) }), ids, 'felge'); });
   return lift;
 }
+/** Kamerawagen, Reisemobil, Brummel und Knubbel auf echten Rädern, wenn die Vorlage nicht geht. Front bei x = 0.
+ *  Gibt true zurück, wenn es geklappt hat. Ohne passende Räder bleibt alles unberührt. */
+export function* wagen(s, n, kind) {
+  for (const W of n ? [6, 4] : [4]) {
+    const L = [10, W === 6 ? 16 : 14, 20][n], lift = gear(s, [1, L - 3], W), high = !lift && W === 4 && pins(s, [1, L - 3]); if (!lift && !high) continue;
+    if (yield* kasten(s, n, kind, L, W, high ? 3 : 1, high ? 3 : 1 + lift)) return true;
+    s.undo(0); s.bare = true; // Räder wären da: Die Form mit Rädern aus Steinen kommt nur zum Zug, wenn sonst nichts geht
+  }
+  return false;
+}
+/** Große Räder an Steinen mit Pin. Sie laufen neben dem Wagen. */
+function pins(s, places) {
+  const tyre = ['tyreN', 'tyreL'].find((t) => count(s, t) >= 4); if (!tyre || count(s, 'pin22') < 4 || count(s, 'wheelM') < 4) return false;
+  for (const x of places) for (const [z, r] of [[0, 0], [2, 2]]) { const c = s.color('pin22', 'dach'); s.mount(s.add({ p: 'pin22', c: c.c, x, y: 0, z, r, ...(c.any && { any: true }) }), ['wheelM', tyre], 'felge'); }
+  return true;
+}
+function* kasten(s, n, kind, L, W, y, low) {
+  const film = kind === 'kamerawagen', H = [3, 4, 5][n], C = L - H, e = W - 1, U = R(kind === 'reisemobil' ? 'unten' : 'dach'), wall = R('wand'), top = R(kind === 'reisemobil' ? 'rand' : 'wand'), out = film || kind === 'knubbel' ? 0 : 1;
+  const both = (c, x, w, role) => { for (const z of [0, e]) rect(x, z, w, 1, R(role), c); return c; };
+  while (y < low) if (!(y = yield* close(s, y, rect(0, 1, L, W - 2, U), 1))) return false;
+  if (!(y = yield* close(s, y, rect(0, 0, L, W, U), 1))) return false;
+  // Unten: Lampen vorn und hinten. Darauf die Haube und der Kasten bis zu den Fenstern
+  const a = frame(0, 0, L, W, wall); both(a, 0, 1, 'licht'); both(a, L - 1, 1, 'bremse'); if (film) both(a, H + 3, 1, 'dach');
+  if (!(y = yield* put(s, y, 3, a))) return false;
+  const b = rect(0, 0, H, W, wall, frame(H, 0, C, W, wall)); if (film) { both(b, H + 3, 1, 'dach'); both(b, L - 1, 1, 'dach'); }
+  if (!(y = yield* put(s, y, 3, b))) return false;
+  for (let i = 0; i < (n ? 2 : 1); i++) {
+    const c = frame(H, 0, C, W, film ? wall : top); both(c, H, 3, 'glas'); rect(H, 0, 1, W, R('glas'), c);
+    if (film) { both(c, H + 3, 1, 'dach'); both(c, L - 1, 1, 'dach'); if (!i) for (let z = 0; z < W; z++) c.set(key(H, z), R((W === 4 ? [1, 0, 0, 1] : [1, 0, 1, 1, 0, 1])[z] ? 'rand' : 'dach')); } // weiße Augen, schwarze Pupillen
+    else if (n) both(c, H + 5, 2, 'glas');
+    if (!(y = yield* put(s, y, 3, c))) return false;
+  }
+  if (kind === 'reisemobil' && !(y = yield* put(s, y, 1, frame(H, 0, C, W, R('koffer'))))) return false;
+  const d = frame(H - out, 0, C + out, W, top, new Map(), out ? 2 : 1); if (!(y = yield* put(s, y, 3, d))) return false;
+  if (!(y = yield* close(s, y, rect(H - out, 0, C + out, W, R('dach' in s.scheme && kind !== 'reisemobil' ? 'dach' : 'rand')), 1))) return false;
+  const m = W / 2 - 1;
+  if (film) { // Kamera mit Lampen, dahinter das Gitter
+    for (const z of [0, e]) s.extra(['98138', '6141'], H, y, z, 'licht');
+    for (let x = H + 4; x + 1 < L; x += 2) for (const z of [m, m + 1]) s.extra(['2412'], x, y, z, 'gitter');
+    let t = yield* put(s, y, 3, rect(H + 1, m, 2, 2, R('dach'))); if (t && n) t = yield* put(s, t, 3, rect(H, m, 3, 2, R('dach'))); if (t) s.extra(['85984'], H + 1, t, m, 'dach');
+  } else if (kind === 'reisemobil') yield* put(s, y, 3, rect(H + 2, m, 2, 2, R('koffer'), rect(L - 3, m, 2, 2, R('rand'))));
+  else { // zwei Augen auf dem Dach
+    const c = rect(H - out, 0, 2, W, wall); for (let z = 0; z < W; z++) c.set(key(H - out, z), R((W === 4 ? [1, 0, 0, 1] : [1, 0, 1, 1, 0, 1])[z] ? 'rand' : 'auge'));
+    if (kind === 'brummel') { rect(H + 3, m, 2, 2, R('kiste'), c); if (L - H > 8) rect(L - 3, m, 2, 2, R('koffer'), c); }
+    if (!(yield* put(s, y, 3, c))) return false; yield* put(s, y + 3, 1, rect(H - out, 0, 2, W, wall));
+  }
+  return true;
+}
 /** Steiles Satteldach über einem 4x4-Turm. */
 function* steep(s, y, x, z) {
   for (let i = 0; i < 4; i++) if (!s.extra(['60481'], x + i, y, z, 'dach', 0, true) || !s.extra(['60481'], x + i, y, z + 2, 'dach', 2, true)) return 0;

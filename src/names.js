@@ -5,14 +5,17 @@ const WORDS = { drache: 'dragon', drachen: 'dragon', haus: 'house home', baumhau
 const SKIP = new Set(['lego', 'set', 'der', 'die', 'das', 'mit', 'und', 'von', 'vom', 'the']);
 import { megaList } from './mega.js';
 let list = null;
+const MEGA = megaList.map((s) => ({ ...s, year: 0, known: s.count, theme: 'MEGA', text: ` ${plain(s.name)} mega ${s.words} ${s.nr.toLowerCase()} ` }));
+/** Alle Sets von LEGO in der Reihenfolge der Datei. */
+export const allSets = async () => (list ??= await load());
 async function load() {
   const m = await import(/* @vite-ignore */ new URL('sets/names.js', document.baseURI).href), t = m.themes.map(plain);
-  return [...megaList.map((s) => ({ ...s, year: 0, known: s.count, theme: 'MEGA', text: ` ${plain(s.name)} mega ${s.words} ${s.nr.toLowerCase()} ` })), ...m.sets.split('\n').map((l) => { const [nr, name, year, count, i, known] = l.split('\t'); return { nr, name, year: +year, count: +count, known: +known, theme: m.themes[i].split(' / ').slice(0, 2).join(', '), text: ` ${plain(name)} ${t[i]} ${year} ${nr.toLowerCase()} ` }; })];
+  return m.sets.split('\n').map((l) => { const [nr, name, year, count, i, known] = l.split('\t'); return { nr, name, year: +year, count: +count, known: +known, theme: m.themes[i].split(' / ').slice(0, 2).join(', '), text: ` ${plain(name)} ${t[i]} ${year} ${nr.toLowerCase()} ` }; });
 }
 /** Alle Sets, auf die jedes Wort passt. Neue zuerst, fast leere ganz hinten. Wirft, wenn die Liste nicht ladbar ist. */
 export async function searchSets(q) {
-  list ??= await load();
+  const all = [...MEGA, ...(await allSets())];
   const words = plain(q).split(' ').filter((w) => w && !SKIP.has(w)); if (!words.length) return [];
   const has = (s, w) => s.text.includes(' ' + w);
-  return list.filter((s) => words.every((w) => has(s, w) || (Object.hasOwn(WORDS, w) && WORDS[w].split(' ').some((x) => has(s, x))))).sort((a, b) => (a.known < 25) - (b.known < 25) || !a.year - !b.year || b.year - a.year || b.count - a.count);
+  return all.filter((s) => words.every((w) => has(s, w) || (Object.hasOwn(WORDS, w) && WORDS[w].split(' ').some((x) => has(s, x))))).sort((a, b) => (a.known < 25) - (b.known < 25) || !a.year - !b.year || b.year - a.year || b.count - a.count);
 }

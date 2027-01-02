@@ -105,6 +105,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const th = Object.fromEntries([...table(t.themes)].map((x) => [x.id, x])), path = (id) => { const x = th[id]; return x ? (x.parent_id && th[x.parent_id] ? `${path(x.parent_id)} / ${x.name}` : x.name) : 'Ohne Thema'; }, themes = [];
   const rows = [...full].filter(([, o]) => o.lots.size + o.other.size + o.figs.size).map(([num, { s, lots, other, figs }]) => { const p = path(s.theme_id); let i = themes.indexOf(p); if (i < 0) i = themes.push(p) - 1; return [num.replace(/-1$/, ''), s.name.replace(/\s+/g, ' '), +s.year, +s.num_parts, i, [lots, other, figs].flatMap((m) => [...m.values()]).reduce((a, b) => a + b, 0)]; }).sort((a, b) => b[2] - a[2]);
   writeFileSync('public/sets/names.js', `export const themes=${JSON.stringify(themes)};\nexport const sets=${JSON.stringify(rows.map((r) => r.join('\t')).join('\n'))};\n`);
+  await import('./where.mjs');
   console.log(Object.keys(sets).length, 'Sets,', (size / 1e6).toFixed(1), 'MB');
   console.log('Zuordnung:'); for (const [a, b] of same) if (!/pr\d|pat|ps\d/.test(a)) console.log(' ', a, name[a] ?? '(gibt es nicht)', '->', PART[b].name);
   for (const nr of process.argv.slice(3)) { const { s, lots, other, figs } = full.get(nr + '-1'), k = [lots, figs].flatMap((m) => [...m.values()]).reduce((a, b) => a + b, 0); console.log(nr, s.name, `${k} von ${s.num_parts} mit 3D-Form`); for (const [p, n] of [...other].sort((a, b) => b[1] - a[1])) console.log('  Sonderteil', n, p, name[p.split('\t')[0]]); }
