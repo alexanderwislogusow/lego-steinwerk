@@ -380,4 +380,13 @@ function* pilz(s, n) {
   s.idea = [g('zylinder', 'rand', m, [0, 12], m, { r: [4, 2.8] }), g('kugel', 'wand', m, [13, 13], m, { r: [11, 7.5, 11] }), g('zylinder', 'rand', m, [5, 10], m, { r: [3, 3] }), g('punkt', 'rand', m, m, m, { spots: 9, on: 'wand' })];
   s.even = s.seed % 4 !== 3; return yield* idee(s, n);
 }
-export const FIGURES = { pilz, motorrad, blume, baum, rakete, roboter, hund, katze, herz, idee };
+/** Knubbel, der Roboterwagen, in größer. */
+function* knubbel(s, n) {
+  const g = (kind, c, x, y, z, more) => ({ kind, c, x, y, z, ...more }), m = (v) => [v, v], q = (c, x, y, z) => g('quader', c, x, y, z), wheel = (x, z, c, r) => g('rolle', c, x, m(3.5), m(z), { axis: 'x', r: [r, r] });
+  s.idea = [q('dach', [3, 21], [3, 6], [0, 24]), q('wand', [3, 21], [6, 11], [0, 24]), q('wand', [3, 21], [11, 16], [6, 24]), q('glas', [5, 19], [11, 15], [6, 7]), q('glas', [3, 21], [11, 15], [8, 14]),
+    ...[5, 19].flatMap((z) => [wheel([1, 23], z, 'reifen', 3.5), wheel([0, 1], z, 'felge', 1.7), wheel([23, 24], z, 'felge', 1.7)]),
+    ...[[3, 10], [14, 21]].flatMap(([a, b]) => [q('rand', [a, b], [16, 22], [7, 9]), q('wand', [a, b], [16, 23], [9, 12]), q('wand', [a, b], [22, 24], [7, 12])]), q('auge', [7, 10], [17, 20], [6.9, 7.9]), q('auge', [14, 17], [17, 20], [6.9, 7.9]),
+    q('auge', [9, 15], [7, 9], [0, 1]), q('licht', [3, 6], [7, 10], [0, 1]), q('licht', [18, 21], [7, 10], [0, 1]), q('bremse', [3, 6], [7, 10], [23, 24]), q('bremse', [18, 21], [7, 10], [23, 24]), q('dach', [11, 13], [16, 22], [17, 19]), q('bremse', [11, 13], [22, 24], [17, 19])];
+  return yield* idee(s, n);
+}
+export const FIGURES = { pilz, knubbel, motorrad, blume, baum, rakete, roboter, hund, katze, herz, idee };

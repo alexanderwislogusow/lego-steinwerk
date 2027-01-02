@@ -107,7 +107,33 @@ function pilz() {
   const full = (y) => [[['3031', 1, y, 1, 0]], ...slabZ(1, y, 1, 4, 1).map((l) => [...l, ...slabZ(3, y, 1, 4, 1)[0]])];
   return [['gras', ...full(0)], ...[1, 4].map((y) => ['rand', [['3941', 2, y, 2, 0]], ...slab(2, y, 2, 2)]), ['rand', ...full(7)], ...ring(8, false), ...ring(11, true), ['wand', ...slabZ(1, 14, 1, 4, 1)], ['wand', ...slabZ(3, 14, 1, 4, 1)], ['rand', [['14769', 2, 15, 2, 0]], [['4032', 2, 15, 2, 0]], [['3069', 2, 15, 2, 0], ['3069', 2, 15, 3, 0]], ...slab(2, 15, 2, 2, 1)]];
 }
-export const HAND = { katze, hund, blume, pilz };
+/** Knubbel, der Roboterwagen: breit und rund, Froschaugen auf dem Dach, Antenne dahinter. Eigene Figur. */
+function knubbel() {
+  const out = [], sets = [['wheelS', 'tyreM'], ['wheelR', 'tyreR'], ['wheelE', 'tyreE']];
+  for (const z of [1, 6]) out.push(['reifen', ...sets.map((w) => [['2926', 0, 0, z, 1], ['*', ...w]]), ...(z === 1 ? [0] : [5]).flatMap((b) => [[['3941', -1, 0, b, 0], ['3941', 3, 0, b, 0], ['3003', 1, 0, b, 0]], [['3003', -1, 0, b, 0], ['3003', 3, 0, b, 0], ['3003', 1, 0, b, 0]]])]);
+  const light = (x, z, r, role) => [role, ...[['87087', '98138'], ['87087', '6141'], ['4070', '98138']].map(([b, t]) => [[b, x, 5, z, r, 'wand'], [t, x, 5, r ? z + 1 : z - 1, r, 'side']]), ...row(x, 5, z, 1)];
+  out.push(['innen', ...slabZ(0, 1, 1, 6)], ['innen', ...slabZ(2, 1, 1, 6)]);
+  for (const z of [0, 2, 4, 6]) out.push(['dach', ...slab(-1, 4, z, 6, 1)]);
+  // Front mit Lichtern und Mund, Seiten, Heck
+  out.push(light(-1, 0, 0, 'licht'), light(4, 0, 0, 'licht'), ['wand', ...row(0, 5, 0, 1)], ['auge', ...row(1, 5, 0, 2)], ['wand', ...row(3, 5, 0, 1)], ['wand', ...slab(-1, 5, 1, 6)],
+    ['wand', ...col(-1, 5, 3, 4)], ['wand', ...col(4, 5, 3, 4)], light(-1, 7, 2, 'bremse'), light(4, 7, 2, 'bremse'), ['wand', ...row(0, 5, 7, 4)]);
+  for (const x of [-1, 1, 3]) out.push(['?wand', [['15068', x, 8, 0, 0]], [['11477', x, 8, 0, 0], ['11477', x + 1, 8, 0, 0]], [['3039', x, 8, 0, 0]], ...slab(x, 8, 0, 2, 1)]);
+  // Kabine: Scheibe vorn und an den Seiten
+  out.push(['wand', ...row(-1, 8, 2, 1)], ['glas', ...row(0, 8, 2, 4)], ['wand', ...row(4, 8, 2, 1)]);
+  for (const x of [-1, 4]) out.push(['glas', ...col(x, 8, 3, 2)], ['wand', ...col(x, 8, 5, 2)]);
+  out.push(['wand', ...row(-1, 8, 7, 6)]);
+  for (const z of [2, 4, 6]) out.push(['wand', ...slab(-1, 11, z, 6, 1)]);
+  // Froschaugen: weiß, innen die Pupille, darüber ein Lid
+  for (const [x, p] of [[-1, 0], [3, 3]]) out.push(
+    ['auge', [['87087', p, 12, 2, 0, 'rand'], ['98138', p, 12, 1, 0, 'side']], [['87087', p, 12, 2, 0, 'rand'], ['6141', p, 12, 1, 0, 'side']], [['4070', p, 12, 2, 0, 'rand'], ['98138', p, 12, 1, 0, 'side']], ...row(p, 12, 2, 1)],
+    ['rand', ...row(p === x ? x + 1 : x, 12, 2, 1)], ['wand', ...row(x, 12, 3, 2)], ['rand', ...row(x, 15, 2, 2, 1)], ['wand', ...row(x, 15, 3, 2, 1)],
+    ['?wand', [['15068', x, 16, 2, 0]], [['11477', x, 16, 2, 0], ['11477', x + 1, 16, 2, 0]], ...slab(x, 16, 2, 2, 1)]);
+  // Rundes Heck, Antenne
+  for (const x of [-1, 1, 3]) out.push(['?wand', [['15068', x, 12, 6, 2]], [['11477', x, 12, 6, 2], ['11477', x + 1, 12, 6, 2]], [['3039', x, 12, 6, 2]], ...slab(x, 12, 6, 2, 1)]);
+  out.push(['?dach', [['4032', 1, 12, 4, 0]], ...slab(1, 12, 4, 2, 1)], ['?dach', [['3062', 1, 13, 4, 0]], [['3005', 1, 13, 4, 0]]], ['?dach', [['3062', 1, 16, 4, 0]], [['3005', 1, 16, 4, 0]]], ['?bremse', [['4589', 1, 19, 4, 0]], [['6141', 1, 19, 4, 0]], [['3024', 1, 19, 4, 0]]]);
+  return out;
+}
+export const HAND = { katze, hund, blume, pilz, knubbel };
 /** Setzt eine Vorlage. Nimmt für jeden Schritt die Möglichkeit, deren Farben am besten passen. */
 export function build(s, kind, rand, apart) {
   for (const [name, ...ways] of HAND[kind](rand)) {
@@ -115,6 +141,10 @@ export function build(s, kind, rand, apart) {
     for (const [i, way] of ways.entries()) {
       const n = s.pieces.length; let ok = true, bad = 0, buy = 0;
       for (const [p, x, y, z, r, more] of way) {
+        if (p === '*') { // Räder und Reifen an den Halter davor
+          const k = s.pieces.length; if (!s.mount(k - 1, [x, y], 'felge') || (!s.free && !s.few && s.pieces.slice(k).some((a) => s.left(a.p, a.c) < 0))) { ok = false; break; }
+          if (s.few) buy += s.pieces.slice(k).filter((a) => s.left(a.p, a.c) < 0).length; continue;
+        }
         const o = more && more !== 'side' ? more : role, c = s.stock[p] || s.free || s.few ? s.color(p, o) : null;
         if (!c) { ok = false; break; }
         const a = { p, c: c.c, x, y, z, r, o, ...(c.any && { any: true }), ...(more === 'side' && { side: true }) };
@@ -126,7 +156,7 @@ export function build(s, kind, rand, apart) {
       if (ok && cost < min && !(maybe && bad > 0.16)) { min = cost; best = s.pieces.slice(n); }
       s.undo(n);
     }
-    if (best) for (const a of best) s.add(a); else if (!maybe) return `hand ${name}`;
+    if (best) for (const a of best) s.add(a); else if (!maybe) return `hand ${name} ${JSON.stringify(ways[0])}`;
   }
   return null;
 }

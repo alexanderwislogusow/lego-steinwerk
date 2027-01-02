@@ -440,6 +440,7 @@ const PAINT = {
   hund: [['hellbraun', 'dunkelbraun', 'weiss'], ['braun', 'dunkelbraun', 'beige'], ['weiss', 'braun', 'beige'], ['beige', 'braun', 'weiss'], ['schwarz', 'hellbraun', 'hellbraun']].map(([wand, dach, rand]) => ({ wand, dach, rand })),
   katze: [['orange', 'hellbraun', 'weiss'], ['hellgrau', 'dunkelgrau', 'weiss'], ['weiss', 'hellgrau', 'beige'], ['schwarz', 'dunkelgrau', 'weiss'], ['beige', 'braun', 'weiss']].map(([wand, dach, rand]) => ({ wand, dach, rand, pupille: 'hellgruen', nase: 'rosa' })),
   pilz: [{ wand: 'rot', rand: 'weiss', gras: 'gruen', innen: 'rot' }],
+  knubbel: [['gelb', 'blau'], ['orange', 'dunkelblau'], ['hellblau', 'rot']].map(([wand, dach]) => ({ wand, dach, rand: 'weiss', glas: wand === 'hellblau' ? 'dunkelgrau' : 'hellblau', licht: 'weiss', innen: wand })),
   herz: [{ wand: 'rot', rand: 'rosa', unten: 'weiss' }]
 };
 /** Welche Rolle die Hauptfarbe trägt, wenn sich jemand eine Farbe wünscht. */
@@ -481,7 +482,7 @@ function* tryOnce({ kind, size: n, stock, free, seed, color, style, idea }) {
   s.pure = kind in FIGURES; // bei kleinen Formen zählt die Farbe mehr als große Steine
   s.big = isBig(kind); s.flip = FLIP.has(kind);
   // Klein gibt es manches von Hand entworfen. Fehlen dafür Steine, springt die freie Form ein.
-  let hand = kind in HAND && n === 0 && !style; if (hand && build(s, kind, rand, apart)) { s.undo(0); hand = false; }
+  let hand = kind in HAND && n === 0 && !style; if (hand) { const no = build(s, kind, rand, apart); if (no) { trace?.(no, s); s.undo(0); hand = false; } }
   const run = hand ? null : PLANS[kind](s, n, rand);
   const why = run?.next ? yield* run : run;
   if (why) { trace?.(why, s); return null; }
