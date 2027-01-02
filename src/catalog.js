@@ -63,7 +63,7 @@ const P = [
   { id: '30137', nr: '30137', group: 'Besondere', name: 'Balkenstein 1x4', w: 4, d: 1, h: 3, shape: 'log' },
   ...[['30136', 'Balkenstein 1x2', 2, 1, 3]].map(part('Besondere', 'log')),
   ...[['3659', 'Bogen 1x4', 4, 1, 3]].map(part('Besondere', 'gate')),
-  { id: 'pin22', group: 'Besondere', name: 'Stein 2x2 mit Pin', w: 2, d: 2, h: 3, shape: 'pinbrick', gen: 'alt' },
+  { id: 'pin22', group: 'Besondere', name: 'Stein 2x2 mit Pin', w: 2, d: 2, h: 3, shape: 'pinbrick', gen: 'alt', hub: 'pin' },
   { id: 'arch132', group: 'Besondere', name: 'Bogen 1x3, 2 hoch', w: 3, d: 1, h: 6, shape: 'arch' },
   { id: 'pin', group: 'Besondere', name: 'Technic-Pin', w: 2, d: 1, h: 1, shape: 'pin' },
   { id: 'bush', group: 'Besondere', name: 'Technic-Buchse', w: 1, d: 1, h: 2, shape: 'bush' },

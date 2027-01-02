@@ -407,4 +407,14 @@ function* reisemobil(s, n) {
     q('wand', [2, 6], [7.6, 8.8], [6, 13]), q('glas', [2, 6], [7.6, 8.8], [9, 11]), q('rand', [2, 6], [8.8, 9.2], [6, 13]), q('koffer', [0, 1.6], [7.6, 8.2], [5, 13]), q('bremse', [0, 1], [2.2, 3.2], [13, 14]), q('bremse', [5, 6], [2.2, 3.2], [13, 14])];
   return yield* idee(s, n);
 }
-export const FIGURES = { pilz, knubbel, brummel, reisemobil, motorrad, blume, baum, rakete, roboter, hund, katze, herz, idee };
+/** Der Kamerawagen als freie Form, wenn für die Vorlage Steine fehlen. */
+function* kamerawagen(s, n) {
+  const k = (v) => v.map((a) => a * 1.34), m = (v) => [v, v], q = (c, x, y, z) => ({ kind: 'quader', c, x: k(x), y: k(y), z: k(z) }), wheel = (x, z, c, r) => ({ kind: 'rolle', c, x: k(x), y: k(m(1.7)), z: k(m(z)), axis: 'x', r: k([r, r]) });
+  s.idea = [q('dach', [0, 6], [1.2, 2], [0, 15]), q('wand', [0, 6], [2, 4.4], [0, 15]), q('wand', [0, 6], [4.4, 7.4], [4, 15]), q('wand', [0, 6], [7.4, 8], [3, 16]), q('wand', [0, 6], [6, 8], [15, 16]), q('dach', [0, 6], [8, 8.6], [3, 16]),
+    q('dach', [0, 6], [4.4, 7.4], [4, 5]), q('dach', [0, 6], [5, 7.2], [5, 6.5]), q('rand', [1, 3], [5, 6.8], [3.9, 4.9]), q('rand', [3, 5], [5, 6.8], [3.9, 4.9]), q('dach', [1.6, 2.6], [5.4, 6.3], [3.8, 4.8]), q('dach', [3.4, 4.4], [5.4, 6.3], [3.8, 4.8]),
+    q('dach', [0, 6], [2, 7.4], [7.5, 8.2]), q('dach', [0, 6], [2, 7.4], [14, 14.8]), q('dach', [2, 4], [4.4, 4.8], [1, 3]), q('dach', [2.5, 3.5], [3, 4], [-0.2, 0.6]),
+    ...[2.5, 11.5].flatMap((z) => [wheel([-0.4, 6.4], z, 'reifen', 1.6), wheel([-0.5, 0], z, 'felge', 0.9), wheel([6, 6.5], z, 'felge', 0.9)]),
+    q('dach', [1.5, 4.5], [8.6, 9.6], [4, 5.5]), q('rand', [0.5, 1.5], [8.6, 9.6], [4, 5]), q('rand', [4.5, 5.5], [8.6, 9.6], [4, 5]), q('dach', [2, 4], [9.6, 11], [4.5, 6]), q('gitter', [1, 5], [8.6, 9], [7, 13])];
+  return yield* idee(s, n);
+}
+export const FIGURES = { pilz, knubbel, brummel, reisemobil, kamerawagen, motorrad, blume, baum, rakete, roboter, hund, katze, herz, idee };

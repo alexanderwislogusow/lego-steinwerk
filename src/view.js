@@ -6,7 +6,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { PART, COLORS, isClear } from './catalog.js';
-import { size } from './engine.js';
+import { size, broad } from './engine.js';
 import { DIR } from './finish.js';
 
 const U = 0.4, G = 0.015; // Höhe einer Platte, Luft zwischen Teilen
@@ -158,6 +158,7 @@ function place(o, a) {
   const P = PART[a.p], wheel = a.side && P.rad, [w, d] = wheel ? [P.w, P.d] : size(a.p, a.r), [dx, dz] = a.side ? DIR[a.r] : [0, 0];
   const out = wheel ? 0.05 : a.at !== undefined ? -0.3 : -0.5; // Abstand nach außen: Achsende, Winkel, Steinwand
   o.position.set(a.x + w / 2 + dx * out, a.y * U + (wheel ? 0.25 : a.side ? 0.6 : 0), a.z + d / 2 + dz * out);
+  if (a.lift || broad(a)) { const t = P.w / 2, q = a.r % 2, e = -0.5 + (a.lift ?? 0) * U; o.position.set(a.x + (q ? 0.5 : t) + dx * e, a.y * U + 0.6 + (P.d - 1) / 2, a.z + (q ? t : 0.5) + dz * e); }
   o.rotation.set(a.side ? -Math.PI / 2 : 0, -a.r * Math.PI / 2, 0, 'YXZ');
   return o;
 }
@@ -200,7 +201,7 @@ let webgl;
 export function canShow() { if (webgl === undefined) { try { webgl = !!document.createElement('canvas').getContext('webgl2'); } catch { webgl = false; } } return webgl; }
 
 /** Modell zum Drehen. steps: Liste von Teilnummern je Schritt. */
-export function show(el, pieces, { spin = false, still = false, lift = 0, plate = false, zoom = 1, low = false, road = null, grid = false } = {}) {
+export function show(el, pieces, { spin = false, still = false, lift = 0, plate = false, zoom = 1, low = false, road = null, grid = false, view = null } = {}) {
   if (!canShow()) { el.innerHTML = '<p class="no3d">Dieses Gerät kann leider kein 3D anzeigen.</p>'; return { step() {}, mark() {}, dispose() {}, set() {} }; }
   const r = new T.WebGLRenderer({ antialias: true, alpha: true });
   r.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -225,7 +226,7 @@ export function show(el, pieces, { spin = false, still = false, lift = 0, plate 
     const w = el.clientWidth, h = el.clientHeight; if (!w || !h) return;
     r.setSize(w, h); cam.aspect = w / h;
     const f = Math.tan((cam.fov * Math.PI) / 360) * Math.min(1, cam.aspect), dist = (radius / f) * (still ? 1.08 : cam.aspect < 1 || grid ? 1 : 1.28) * zoom;
-    const dir = cam.position.clone().sub(ctl.target); if (!placed) dir.set(-0.62, low ? 0.36 : plate ? 0.46 : 0.55, -1);
+    const dir = cam.position.clone().sub(ctl.target); if (!placed) dir.set(...(view ?? [-0.62, low ? 0.36 : plate ? 0.46 : 0.55, -1]));
     placed = true; cam.position.copy(ctl.target).add(dir.setLength(dist)); ctl.minDistance = dist * 0.3; ctl.maxDistance = dist * 1.7;
     if (scene.fog) { scene.fog.near = dist + radius; scene.fog.far = dist + radius + 60; }
     if (lift) cam.setViewOffset(w, h, 0, h * lift, w, h);

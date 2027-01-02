@@ -13,6 +13,7 @@ const k2 = (y, x, z) => `${y}:${x}:${z}`;
 export function studs(a) {
   const P = PART[a.p], [w, d] = size(a.p, a.r), out = [];
   if (a.side || P.flat) return out;
+  if (P.shape === 'wedgeL' || P.shape === 'wedgeR') { const k = P.shape === 'wedgeL' ? 1 : 0, far = [k, k, 1 - k, 1 - k][a.r]; for (const t of [0, 1]) out.push(a.r % 2 ? [(a.x + t) * 2 + 1, (a.z + far) * 2 + 1] : [(a.x + far) * 2 + 1, (a.z + t) * 2 + 1]); return out; }
   if (P.shape === 'jumper' || (P.shape === 'cone' && P.w > 1)) return [[a.x * 2 + w, a.z * 2 + d]];
   if (!['box', 'round', 'roundhole', 'pinbrick', 'slope', 'window', 'axle', 'cone', 'side', 'side2', 'ribbed', 'masonry', 'log', 'gate', 'inverse', 'curvestud', 'tech', 'pill', 'poly', 'bracket', 'hinge', 'hingetop', 'turntop', 'holder'].includes(P.shape)) return out;
   // Bei den hohen Bogensteinen sitzt die Noppe versenkt, darauf wird nichts gebaut.
@@ -64,8 +65,13 @@ function plugs(a) {
   if (P.shape === 'turnbase' || P.shape === 'hingebase') o.push(joint(a, a.y + P.h));
   if (P.hub || P.shape === 'axle') for (const h of hubs(a)) o.push(hubKey(P.hub ?? 'rim', h));
   if (P.shape === 'hub' && a.side) o.push(hubKey(P.fam, a));
+  if (broad(a) && (P.mid || P.shape === 'jumper')) { const t = (P.w - 1) / 2, q = a.r % 2; o.push(liftKey({ lift: 1, r: a.r, y: a.y + (P.d - 1) * 1.25, x: a.x + (q ? 0 : t), z: a.z + (q ? t : 0) })); }
   return o;
 }
+/** Seitlich angesteckt und breiter als eine Noppe: greift mit der unteren Reihe, x und z sind das erste Feld. */
+export const broad = (a) => !!a.side && !a.lift && a.at === undefined && !PART[a.p].rad && PART[a.p].w * PART[a.p].d > 1;
+/** Zweite Schicht seitlich: sitzt mitten auf der Noppe eines breiten Teils. lift: wie viele Platten vor der Wand. */
+const liftKey = (a) => `l${a.lift}:${a.r}:${a.y}:${a.x}:${a.z}`;
 /* Gelenke rasten in der Mitte ihrer gemeinsamen Achse ein, nicht an Noppen. */
 function joint(a, y) {
   const [w, d] = size(a.p, a.r); let X = a.x * 2 + w, Z = a.z * 2 + d;
@@ -87,11 +93,11 @@ export function faces(a) {
 /** Achsenden eines Radhalters: Punkt und Richtung nach außen. */
 export function hubs(a) {
   const P = PART[a.p], [w, d] = size(a.p, a.r);
-  return [0, 2].map((k) => { const r = (a.r + k) % 4; return { X: a.x + w / 2 + (DIR[r][0] * P.d) / 2, Z: a.z + d / 2 + (DIR[r][1] * P.d) / 2, y: a.y, at: a.y, r, side: true }; });
+  return (P.hub === 'pin' ? [0] : [0, 2]).map((k) => { const r = (a.r + k) % 4; return { X: a.x + w / 2 + (DIR[r][0] * P.d) / 2, Z: a.z + d / 2 + (DIR[r][1] * P.d) / 2, y: a.y + (P.hub === 'pin' ? 0.875 : 0), at: a.y, r, side: true }; });
 }
 const sideKey = (a) => `s${a.r}:${a.y}:${a.x}:${a.z}`;
 const hubKey = (fam, a) => `w${fam}:${a.r}:${a.y}:${a.X ?? a.x + PART[a.p].w / 2}:${a.Z ?? a.z + PART[a.p].d / 2}`;
-const sockets = (a) => { const P = PART[a.p]; return P.shape === 'hingetop' || P.shape === 'turntop' ? [joint(a, a.y)] : a.side && P.rad ? [hubKey(P.shape === 'hub' ? 'w' : P.fam, a)] : stand(a); };
+const sockets = (a) => { const P = PART[a.p]; return P.shape === 'hingetop' || P.shape === 'turntop' ? [joint(a, a.y)] : a.side && P.rad ? [hubKey(P.shape === 'hub' ? P.on ?? 'w' : P.fam, a)] : stand(a); };
 /** Der Platz, den ein Teil braucht, als Kästen [x0, x1, y0, y1, z0, z1]. */
 export function rooms(a) {
   const P = PART[a.p], [w, d] = size(a.p, a.r), [dx, dz] = DIR[a.r % 4];
@@ -99,6 +105,8 @@ export function rooms(a) {
   const strip = (x, z, r, p, q, y0, y1) => { const [ex, ez] = DIR[r], lo = (e) => (e > 0 ? p : e < 0 ? 1 - q : 0), hi = (e) => (e > 0 ? q : e < 0 ? 1 - p : 1); return [x + lo(ex), x + hi(ex), y0, y1, z + lo(ez), z + hi(ez)]; };
   if (a.side && P.rad) { const X = a.x + P.w / 2, Z = a.z + P.d / 2, p = 0.05, q = 0.05 + P.wide, R = P.rad, y = a.y * 0.4 + 0.25, span = (c, e) => (e ? [c + Math.min(e * p, e * q), c + Math.max(e * p, e * q)] : [c - R, c + R]); return [[...span(X, dx), (y - R) / 0.4, (y + R) / 0.4, ...span(Z, dz)]]; }
   if (a.side && a.at !== undefined) return [strip(a.x, a.z, a.r, 0.2, 0.65, a.y + 0.25, a.y + 2.75)];
+  if (a.lift || broad(a)) { const l = (a.lift ?? 0) * 0.4, m = a.y + 1.5 + (P.d - 1) * 1.25, R = strip(a.x, a.z, a.r, l, l + P.h * 0.4, m - P.d * 1.25, m + P.d * 1.25); if (a.r % 2) R[5] = a.z + P.w; else R[1] = a.x + P.w; return [R]; }
+  if (P.shape === 'gate') { const q = a.r % 2, leg = (t) => (q ? [a.x, a.x + 1, a.y, a.y + P.h, a.z + t, a.z + t + 1] : [a.x + t, a.x + t + 1, a.y, a.y + P.h, a.z, a.z + 1]); return [leg(0), leg(P.w - 1), [a.x, a.x + w, a.y + P.h - 0.875, a.y + P.h, a.z, a.z + d]]; } // unter dem Bogen ist Platz
   const out = [[a.x, a.x + w, a.y, a.y + (a.side ? 3 : P.h), a.z, a.z + d]];
   if (a.side) return out;
   if (P.shape === 'bracket') { const W = wall(a), y0 = P.up ? a.y : a.y + 1 - 2.5 * P.wall; for (const [x, z] of W.cells) out.push(strip(x, z, a.r, 0, 0.2, y0, y0 + 2.5 * P.wall)); }
@@ -107,9 +115,9 @@ export function rooms(a) {
 }
 /** Das Feld, in das der Finger einer Gelenkplatte ragt. */
 export function nib(a) { const P = PART[a.p], [w, d] = size(a.p, a.r), r = (a.r + P.nib) % 4; return [r === 1 ? a.x + w : r === 3 ? a.x - 1 : a.x, r === 2 ? a.z + d : r === 0 ? a.z - 1 : a.z]; }
-const stand = (a) => (a.side ? [`s${a.r}:${a.y}:${a.x}:${a.z}`] : feet(a).map(([x, z]) => k2(a.y, x, z)));
+const stand = (a) => (a.lift ? [liftKey(a)] : broad(a) ? Array.from({ length: PART[a.p].w }, (_, i) => `s${a.r}:${a.y}:${a.x + (a.r % 2 ? 0 : i)}:${a.z + (a.r % 2 ? i : 0)}`) : a.side ? [`s${a.r}:${a.y}:${a.x}:${a.z}`] : feet(a).map(([x, z]) => k2(a.y, x, z)));
 /** Reihenfolge beim Bauen: von unten nach oben, seitlich Angestecktes nach seiner Lage. */
-const level = (a) => (a.at ?? a.y) + (a.side ? (PART[a.p].shape === 'tyre' ? 0.75 : 0.5) : 0);
+const level = (a) => (a.at ?? a.y) + (a.side ? (PART[a.p].shape === 'tyre' ? 0.75 : 0.5) : 0) + (a.lift ? 0.1 : 0);
 /** Wofür ein Teil im Bestand abgezogen wird. */
 export const stockColor = (a) => (a.any ? ANY : a.c);
 
@@ -442,6 +450,7 @@ const PAINT = {
   pilz: [{ wand: 'rot', rand: 'weiss', gras: 'gruen', innen: 'rot' }],
   knubbel: [['gelb', 'blau'], ['orange', 'dunkelblau'], ['hellblau', 'rot']].map(([wand, dach]) => ({ wand, dach, rand: 'weiss', glas: wand === 'hellblau' ? 'dunkelgrau' : 'hellblau', licht: 'weiss', innen: wand })),
   brummel: [['orange', 'dunkelblau'], ['gelb', 'blau']].map(([wand, dach]) => ({ wand, dach, rand: 'weiss', glas: 'hellblau', licht: 'weiss', innen: wand, kiste: 'hellbraun', koffer: 'rot' })),
+  kamerawagen: [{ wand: 'hellgruen', dach: 'schwarz', rand: 'weiss', gitter: 'dunkelgrau', innen: 'dunkelgrau', licht: 'tklar', bremse: 'trot', felge: 'schwarz', glas: 'schwarz' }],
   reisemobil: [['mittelblau', 'rot'], ['rot', 'gelb'], ['blau', 'orange']].map(([wand, koffer]) => ({ wand, koffer, rand: 'weiss', unten: 'dunkelgrau', glas: 'hellblau', innen: wand })),
   herz: [{ wand: 'rot', rand: 'rosa', unten: 'weiss' }]
 };
