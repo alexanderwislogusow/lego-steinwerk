@@ -143,12 +143,18 @@ for (const [kind, test] of [['flugzeug', (P) => P.full], ['turm', (P) => P.shape
 /* Katalog: keine Nummer doppelt. Alte Sets bekommen nur neue Teile dazu, und das nur einmal. */
 {
   if (new Set(PARTS.map((p) => p.id)).size !== PARTS.length) fail('Teil doppelt im Katalog');
-  const { fresher, readLots, readRest } = await import('./src/sets.js'), { MORE } = await import('./src/more.js'), fresh = new Set(MORE.map((p) => p.id));
+  const { fresher, readLots, findSet, boxed, apply } = await import('./src/sets.js'), { MORE } = await import('./src/more.js'), fresh = new Set(MORE.map((p) => p.id));
   globalThis.document = { baseURI: new URL('./public/', import.meta.url).href };
-  const all = readLots((await import('./public/sets/98.js')).default['10698'][3]), sum = (l) => l.reduce((a, b) => a + b[2], 0), old = all.filter((l) => !fresh.has(l[0]));
+  const all = (await findSet('10698')).lots, sum = (l) => l.reduce((a, b) => a + b[2], 0), old = readLots((await import('./public/sets/98.js')).default['10698'][3]).filter((l) => !fresh.has(l[0]));
   const f = await fresher({ nr: '10698', lots: old }), g = await fresher({ nr: '10698', v: 2, lots: [...old, ['wheelS', 'rot', 3]] });
   if (sum(f.lots) !== sum(all) || sum(f.more) !== sum(all) - sum(old) || await fresher({ nr: '10698', v: f.v, lots: [] })) fail('altes Set ergänzen');
   if (!g.more.some((l) => l[0] === 'wheelS' && l[2] === -3) || g.lots.some((l) => l[0] === 'wheelS' && l[1] === 'rot') || !g.lots.some((l) => l[0] === '2926')) fail('Räder umsortieren');
-  if (JSON.stringify(readRest('T12 F5')) !== '[["Technic",12],["Figuren und Zubehör",5]]' || readRest(undefined).length) fail('Rest lesen');
+  // Sonderteile: jedes Teil im Karton zählt, auch die der Figuren, und der Generator stört sich nicht daran.
+  for (const [nr, n] of [['71788', 64], ['10698', 790], ['10696', 484], ['42083', 3600], ['75192', 7541]]) { const q = await findSet(nr); if (!q || q.count > boxed(q) || q.count < n - 5) fail('Set nicht vollständig', nr, q?.count, q && boxed(q)); for (const [id] of q.lots) if (!PART[id]?.name || !PART[id].group) fail('Teil ohne Namen', id); }
+  const bike = await findSet('71788'), box = {}; apply(box, bike, 1); const text = writeList(box), odd = bike.lots.find((l) => l[0].startsWith('x:'))[0], name = PART[odd].name;
+  delete PART[odd]; if (JSON.stringify(load(text)) !== JSON.stringify(box) || PART[odd]?.name !== name) fail('Liste mit Sonderteilen');
+  const half = await fresher({ nr: '71788', v: 3, lots: readLots((await import('./public/sets/88.js')).default['71788'][3]) }); if (sum(half.lots) !== 64) fail('Sonderteile nachtragen', sum(half.lots));
+  if (!attempt({ kind: 'haus', size: 0, stock: { ...stocks.kiste, ...box }, seed: 5 })) fail('Haus mit Sonderteilen');
+  apply(box, bike, -1); if (Object.keys(box).length) fail('Sonderteile entfernen');
 }
 console.log('Fehler:', bad); if (bad) process.exit(1);
