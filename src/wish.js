@@ -11,6 +11,7 @@ const KINDS = {
   pilz: 'pilz pilzchen fliegenpilz gluckspilz mushroom',
   brummel: 'brummel expeditionsmobil expeditionswagen',
   reisemobil: 'reisemobil camper campingbus campingwagen wohnwagen',
+  kamerawagen: 'kamerawagen kastenwagen filmwagen kameraauto',
   knubbel: 'knubbel roboterauto roboterwagen roboterfahrzeug robomobil glubschauto',
   hund: 'hund hundchen welpe dog dackel pudel schaferhund wauwau', katze: 'katze katzchen kater cat mieze tiger', herz: 'herz herzchen heart'
 };

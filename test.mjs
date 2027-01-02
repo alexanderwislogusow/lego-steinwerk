@@ -50,6 +50,11 @@ if (!check([{ p: '3001', c: 'rot', x: 0, y: 0, z: 0, r: 0 }, { p: '3001', c: 'ro
   // Räder: erst das Rad auf den Halter, dann der passende Reifen
   const on = (p) => ({ p, c: 'schwarz', x: 0.5 - PART[p].w / 2, y: 0, z: 0 - PART[p].d / 2, r: 0, side: true, at: 0 });
   good('Rad', t('2926', 0, 0, 0), on('wheelS'), on('tyreM')); wrong('Reifen ohne Rad', t('2926', 0, 0, 0), on('tyreM')); wrong('falscher Reifen', t('2926', 0, 0, 0), on('wheelS'), on('tyreS')); wrong('Stein im Reifen', t('2926', 0, 0, 0), t('3003', 0, 1, -1), t('3005', 0, 0, -1), on('wheelS'), on('tyreM'));
+  // Großes Rad am Pin, breites Teil an zwei seitlichen Noppen, darauf mittig die Pupille
+  const pin = (p) => ({ p, c: 'schwarz', x: -PART[p].w / 2, y: 0.875, z: 1 - PART[p].d / 2, r: 3, side: true, at: 0 }), eye = t('18674', 0, 0, -1, 0, { side: true }), dot = t('98138', 0.5, 1.25, -1, 0, { side: true, lift: 1 });
+  good('Rad am Pin', t('pin22', 0, 0, 0, 3), pin('wheelM'), pin('tyreL')); wrong('Rad auf der Seite ohne Pin', t('pin22', 0, 0, 0, 1), pin('wheelM')); wrong('Stein im großen Reifen', t('pin22', 0, 0, 0, 3), t('3005', -1, 0, 0), pin('wheelM'), pin('tyreL'));
+  good('Auge', t('11211', 0, 0, 0), eye, dot); wrong('Pupille ohne Auge', t('11211', 0, 0, 0), dot); wrong('Auge an glatter Wand', t('3004', 0, 0, 0), eye); wrong('Stein im Auge', t('11211', 0, 0, 0), t('3004', 0, 0, -1), eye);
+  if (!attempt({ kind: 'kamerawagen', size: 1, stock: {}, free: true, seed: 3 })?.pieces.some((a) => a.p === 'tyreL')) fail('Kamerawagen ohne Vorlage');
   // Aus beiden Kisten müssen die Sonderteile auch wirklich vorkommen.
   const { readLots, apply } = await import('./src/sets.js'), stock = {}; for (const nr of ['10698', '10696']) apply(stock, { lots: readLots((await import(`./public/sets/${nr.slice(-2)}.js`)).default[nr][3]) }, 1);
   for (const [kind, least] of [['haus', 5], ['auto', 3], ['burg', 25], ['villa', 20], ['lkw', 30], ['schiff', 15], ['flugzeug', 40], ['dino', 35]]) { const m = attempt({ kind, size: 1, stock, seed: 77 }) ?? attempt({ kind, size: 1, stock, seed: 78 }), n = m?.pieces.filter((a) => !PARTS.find((p) => p.id === a.p).gen).length ?? 0; if (n < least) fail('kaum Sonderteile', kind, n); }
