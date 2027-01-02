@@ -39,6 +39,7 @@ public class MainActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
     private static final String CSP = "default-src 'self' data: blob: 'unsafe-inline'; "
         + "connect-src 'self' data: blob: https://generativelanguage.googleapis.com; "
+        + "img-src 'self' data: blob: https://cdn.rebrickable.com; "
         + "object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'";
 
     private WebView web;

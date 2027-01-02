@@ -1,4 +1,5 @@
 import { MORE } from './more.js';
+import { describe } from './extra.js';
 // Alle Teile, die die App kennt. Seltenere stehen in more.js. Maße: w (x) und d (z) in Noppen, h in Platten
 // (1 Stein = 3 Platten). nr ist die Nummer, die oft innen im Teil steht.
 // gen: was der Generator damit macht. 'box' füllt Flächen, 'alt' nur im
@@ -79,6 +80,12 @@ P.push(...MORE);
 for (const p of P) if (p.shape === 'box' && p.d > p.w) [p.w, p.d] = [p.d, p.w];
 export const PARTS = P;
 export const PART = Object.fromEntries(P.map((p) => [p.id, p]));
+/** Sonderteile, die in diesem Bestand vorkommen. Der Generator kennt nur PARTS. */
+export const EXTRAS = [];
+export function learn(id, info) {
+  if (PART[id]) { for (const c in info[2]) PART[id].info[2][c] ??= info[2][c]; return; }
+  EXTRAS.push((PART[id] = describe(id, [info[0], info[1], { ...info[2] }])));
+}
 export const GROUPS = [...new Set(P.map((p) => p.group))];
 
 export const ANY = 'egal';
@@ -115,11 +122,13 @@ export function readList(text) {
     if (!line) continue;
     const m = /^(\d{1,4})\s*[x×]?\s+(\S+)\s+(\S+)$/.exec(line);
     const color = m && byName[m[2].toLowerCase()], ids = m?.[3].split('|');
+    // Sonderteile bringen ihren Namen hinter dem # mit: „2 gelb x:3626c # 59 Minifig Head“
+    if (color && ids.length === 1 && /^x:\S/.test(ids[0]) && !PART[ids[0]]) { const k = /#\s*(\d+)\s+(.+)$/.exec(raw); learn(ids[0], [k ? +k[1] : 24, k ? k[2].trim() : ids[0].slice(2), {}]); }
     if (!m || !+m[1] || !color || !ids.every((i) => Object.hasOwn(PART, i))) { bad.push(line); continue; }
     items.push({ n: +m[1], color, ids });
   }
   return { items, bad };
 }
 export const writeList = (stock, open = []) => ['# Steinwerk-Teileliste',
-  ...Object.entries(stock).flatMap(([id, cs]) => Object.entries(cs).map(([c, n]) => `${n} ${c} ${id}`)),
+  ...Object.entries(stock).flatMap(([id, cs]) => Object.entries(cs).map(([c, n]) => `${n} ${c} ${id}${PART[id].extra ? ` # ${PART[id].info[0]} ${PART[id].en}` : ''}`)),
   ...open.map((o) => `${o.n} ${o.color} ${o.ids.join('|')}`)].join('\n');

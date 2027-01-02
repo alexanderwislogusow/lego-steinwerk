@@ -3,19 +3,23 @@ import '@fontsource/rubik/500.css';
 import '@fontsource/rubik/700.css';
 import '@fontsource/rubik/900.css';
 import './style.css';
-import { PARTS, PART, GROUPS, COLORS, ANY, isClear, colorName, total, totalAll, change, readList, writeList } from './catalog.js';
+import { PARTS, PART, GROUPS as SHAPED, EXTRAS, COLORS, ANY, isClear, colorName, total, totalAll, change, readList, writeList } from './catalog.js';
 import { attempt, generate, isBig, steps as makeSteps, replace, missing, stockColor } from './engine.js';
 import { store, save, take } from './store.js';
-import { cleanNr, findSet, known, apply, fresher } from './sets.js';
+import { cleanNr, findSet, known, boxed, apply, fresher } from './sets.js';
 import { searchSets } from './names.js';
 import { readWish } from './wish.js';
 import { order, better, again, review, readIdea } from './idea.js';
 import * as ai from './gemini.js';
-import { show, pic } from './view.js';
+import { show, pic, blank } from './view.js';
+import { EXTRA_GROUPS, CDN } from './extra.js';
 import * as sound from './sound.js';
 
 const app = document.getElementById('app'), sheet = document.getElementById('sheet');
 const $ = (q, el = app) => el.querySelector(q), all = (q, el = app) => [...el.querySelectorAll(q)];
+const GROUPS = [...new Set([...SHAPED, ...EXTRA_GROUPS])];
+// Fotos der Sonderteile kommen aus dem Internet. Ohne Verbindung steht dort ein Kästchen.
+document.addEventListener('error', (e) => { const i = e.target; if (i.tagName === 'IMG' && i.src.startsWith(CDN)) i.src = blank(i.dataset.c); }, true);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const many = (n, one, more) => `${n} ${n === 1 ? one : more}`;
 const BACK = '<button class="back" aria-label="Zurück"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4 7 12l8 8"/></svg></button>';
@@ -80,7 +84,7 @@ let paint = ANY;
 let tab = null, find = '', art = '', tint = '';
 const opened = new Set(); // aufgeklappte Arten
 const plain = (t) => t.toLowerCase().replace(/(\d)\s*[x×*]\s*(?=\d)/g, '$1x');
-const WORDS = Object.fromEntries(PARTS.map((p) => [p.id, `${plain(`${p.name} ${p.group}`)} ${p.w}x${p.d} ${p.d}x${p.w} ${p.nr ?? ''}`]));
+const words = {}, wordsOf = (p) => (words[p.id] ??= `${plain(`${p.name} ${p.group} ${p.en ?? ''}`)} ${p.extra ? p.id.slice(2) : `${p.w}x${p.d} ${p.d}x${p.w} ${p.nr ?? ''}`}`);
 function parts(to) {
   tab = to ?? tab ?? (totalAll(store.stock) ? 'mine' : 'sets');
   const sum = () => { const n = totalAll(store.stock); $('#sum').textContent = `${many(n, 'Teil', 'Teile')} eingetragen`; };
@@ -98,7 +102,7 @@ function sift(draw) {
   const go = () => { draw(); $('.body').scrollTop = 0; };
   f.value = find; f.oninput = () => { find = f.value; go(); }; f.onkeydown = (e) => { if (e.key === 'Enter') f.blur(); };
   a.onchange = () => { art = a.value; go(); }; if (t) t.onchange = () => { tint = t.value; go(); };
-  return (p) => (!art || p.group === art) && words().every((w) => WORDS[p.id].includes(w));
+  return (p) => (!art || p.group === art) && words().every((w) => wordsOf(p).includes(w));
 }
 /** Was da ist, als kurze Zeilen mit allen Farben. */
 function mineTab(sum) {
@@ -113,11 +117,11 @@ function mineTab(sum) {
   };
   const row = (p) => {
     const s = Object.entries(store.stock[p.id]).sort((a, b) => b[1] - a[1]), list = tint ? s.filter(([c]) => c === tint) : s, few = list.length > 7 ? list.slice(0, 6) : list;
-    return `<li><button data-p="${p.id}"><img alt="" data-p="${p.id}" data-c="${tint && tint !== ANY ? tint : s.find(([c]) => c !== ANY)?.[0] ?? 'hellgrau'}"><span>${p.name}<small>${few.map(([c, n]) => `<i${c === ANY ? ' class="any"' : ` style="--k:${COLORS[c][1]}"`} role="img" aria-label="${colorName(c)}"></i>${n}`).map((x) => `<em>${x}</em>`).join('')}${few.length < list.length ? `<em>+${list.length - few.length} Farben</em>` : ''}</small></span><b>${sumOf(p)}</b></button></li>`;
+    return `<li><button data-p="${p.id}"><img alt="" data-p="${p.id}" data-c="${tint && tint !== ANY ? tint : s.find(([c]) => c !== ANY)?.[0] ?? 'hellgrau'}"><span>${p.name}${p.en ? `<small class="en">${p.en}</small>` : ''}<small>${few.map(([c, n]) => `<i${c === ANY ? ' class="any"' : ` style="--k:${COLORS[c][1]}"`} role="img" aria-label="${colorName(c)}"></i>${n}`).map((x) => `<em>${x}</em>`).join('')}${few.length < list.length ? `<em>+${list.length - few.length} Farben</em>` : ''}</small></span><b>${sumOf(p)}</b></button></li>`;
   };
   const draw = () => {
     seen.disconnect(); options(); sum();
-    const have = PARTS.filter((p) => fits(p) && sumOf(p)), n = have.reduce((a, p) => a + sumOf(p), 0), sumAll = totalAll(store.stock);
+    const have = [...PARTS, ...EXTRAS].filter((p) => fits(p) && sumOf(p)), n = have.reduce((a, p) => a + sumOf(p), 0), sumAll = totalAll(store.stock);
     if (n !== sumAll) $('#sum').textContent = `${n} von ${many(sumAll, 'Teil', 'Teilen')}`;
     const wide = !find.trim() && !art && !tint; // ohne Filter erst nur die Arten zeigen
     const ask = store.open.length && wide ? `<button class="flat hint" id="ask">${many(store.open.length, 'Teil vom Foto ist', 'Teile vom Foto sind')} noch unklar. Jetzt klären</button>` : '';
@@ -137,8 +141,8 @@ function mineTab(sum) {
 }
 /** Alle Teile, um sie von Hand zu zählen. */
 function countTab(sum) {
-  $('.body').innerHTML = `<div id="asks"></div>${GROUPS.map((g) => `<section><h3>${g}</h3><div class="grid">${PARTS.filter((p) => p.group === g).map((p) => `<div class="part" data-p="${p.id}"></div>`).join('')}</div></section>`).join('')}<div class="empty" id="nix" hidden><p>Dieses Teil kenne ich nicht.</p></div>`;
-  $('#art').innerHTML = `<option value="">Alle Arten</option>${GROUPS.map((x) => `<option>${x}</option>`).join('')}`; $('#art').value = art;
+  $('.body').innerHTML = `<div id="asks"></div>${SHAPED.map((g) => `<section><h3>${g}</h3><div class="grid">${PARTS.filter((p) => p.group === g).map((p) => `<div class="part" data-p="${p.id}"></div>`).join('')}</div></section>`).join('')}<div class="empty" id="nix" hidden><p>Von Hand zählen geht nur bei Teilen, mit denen ich baue. Sonderteile kommen über ihre Sets dazu.</p></div>`;
+  $('#art').innerHTML = `<option value="">Alle Arten</option>${SHAPED.map((x) => `<option>${x}</option>`).join('')}`; $('#art').value = art;
   const color = () => { for (const b of all('.dot')) b.setAttribute('aria-pressed', b.dataset.c === paint); $('#pname').textContent = colorName(paint); };
   const one = (el) => {
     const p = PART[el.dataset.p], s = store.stock[p.id] ?? {}, n = total(store.stock, p.id), here = s[paint] ?? 0;
@@ -205,9 +209,9 @@ function setsTab() {
 }
 /** Ein Set ansehen: vor dem Übernehmen fehlende Teile abziehen, danach wieder entfernen. */
 function setPage(s, mine = false) {
-  const n = known(s), have = s.lots.map((l) => l[2]), twice = !mine && store.sets.some((x) => x.nr === s.nr);
-  page(`<div class="page"><div class="bar">${BACK}<h2>Set ${esc(s.nr)}</h2></div><div class="body"><div class="setinfo"><h3>${esc(s.name)}</h3><p>${s.year}, ${many(s.count, 'Teil', 'Teile')} laut Liste. ${mine ? `${many(n, 'Teil', 'Teile')} davon hast du übernommen.` : !n ? 'Davon kenne ich leider noch keins.' : n >= s.count ? 'Ich kenne sie alle.' : `Davon kenne ich ${n}.`}</p>${!mine && s.rest?.length ? `<p>Nicht dabei sind: ${s.rest.map(([g, k]) => `${g} (${k})`).join(', ')}.</p>` : ''}${twice ? '<p><b>Dieses Set hast du schon eingetragen.</b> Übernimm es nur, wenn du es noch einmal hast.</p>' : ''}${!mine && n ? '<p>Fehlt etwas? Dann zieh es hier ab.</p>' : ''}</div>
-  <ul class="lots">${s.lots.map(([id, c, k], i) => `<li data-i="${i}"><img loading="lazy" alt=""><span>${PART[id].name}<small>${colorName(c)}</small></span>${mine ? `<b>${k}</b>` : `<button data-d="-1" aria-label="Eins weniger">−</button><b></b><button data-d="1" aria-label="Eins mehr">+</button>`}</li>`).join('')}</ul></div>
+  const n = known(s), odd = s.lots.reduce((a, l) => a + (PART[l[0]].extra ? l[2] : 0), 0), have = s.lots.map((l) => l[2]), twice = !mine && store.sets.some((x) => x.nr === s.nr);
+  page(`<div class="page"><div class="bar">${BACK}<h2>Set ${esc(s.nr)}</h2></div><div class="body"><div class="setinfo"><h3>${esc(s.name)}</h3><p>${s.year}, ${many(s.count, 'Teil', 'Teile')} laut Liste. ${mine ? `${many(n, 'Teil', 'Teile')} davon hast du übernommen.` : !n ? 'Welche das sind, weiß ich leider nicht.' : boxed(s) >= s.count ? 'Ich kenne sie alle.' : `Davon kenne ich ${boxed(s)}.`}</p>${odd ? `<p>${many(odd, 'Teil ist ein Sonderteil und steht', 'Teile sind Sonderteile und stehen')} unten. Ich zähle sie mit, baue eigene Modelle aber nur aus den übrigen.</p>` : ''}${twice ? '<p><b>Dieses Set hast du schon eingetragen.</b> Übernimm es nur, wenn du es noch einmal hast.</p>' : ''}${!mine && n ? '<p>Fehlt etwas? Dann zieh es hier ab.</p>' : ''}</div>
+  ${[false, true].map((x) => [x, s.lots.map((l, i) => [l, i]).filter(([l]) => !!PART[l[0]].extra === x).sort(([a], [b]) => (x ? GROUPS.indexOf(PART[a[0]].group) - GROUPS.indexOf(PART[b[0]].group) : 0))]).filter(([, l]) => l.length).map(([x, l]) => `${x ? `<h3>Sonderteile und Figuren <span>${odd}</span></h3>` : ''}<ul class="lots">${l.map(([[id, c, k], i]) => `<li data-i="${i}"><img alt="" data-c="${c}"><span>${PART[id].name}${PART[id].en ? `<small class="en">${PART[id].en}</small>` : ''}<small>${colorName(c)}</small></span>${mine ? `<b>${k}</b>` : `<button data-d="-1" aria-label="Eins weniger">−</button><b></b><button data-d="1" aria-label="Eins mehr">+</button>`}</li>`).join('')}</ul>`).join('')}</div>
   <div class="dock"><p id="sum"></p>${mine ? '<button class="flat" id="del">Set entfernen</button>' : `<button class="brick red" id="take" ${n ? '' : 'disabled'}>Übernehmen</button>`}</div></div>`, () => parts());
   const seen = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { seen.unobserve(e.target); const [id, c] = s.lots[e.target.dataset.i]; $('img', e.target).src = pic(id, c); } }, { root: $('.body'), rootMargin: '300px' });
   for (const li of all('.lots li')) seen.observe(li);
@@ -222,7 +226,7 @@ function setPage(s, mine = false) {
     return;
   }
   s.lots.forEach((_, i) => draw(i));
-  $('.lots').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; const i = +b.closest('li').dataset.i; have[i] = Math.min(s.lots[i][2], Math.max(0, have[i] + +b.dataset.d)); sound.click(); draw(i); say(); };
+  $('.body').onclick = (e) => { const b = e.target.closest('.lots button'); if (!b) return; const i = +b.closest('li').dataset.i; have[i] = Math.min(s.lots[i][2], Math.max(0, have[i] + +b.dataset.d)); sound.click(); draw(i); say(); };
   $('#take').onclick = () => {
     const mineSet = { ...s, lots: s.lots.map(([id, c], i) => [id, c, have[i]]).filter((l) => l[2]) };
     apply(store.stock, mineSet, 1); store.sets.push(mineSet); keep(); sound.hooray(); parts(); toast(`${many(sum(), 'Teil', 'Teile')} aus Set ${s.nr} übernommen.`);
@@ -242,7 +246,7 @@ function detail(id, done) {
   const draw = () => {
     const s = store.stock[id] ?? {}, known = store.weight[id] ?? p.g;
     const y = sheet.open ? sheet.scrollTop : 0;
-    dialog(`<img class="big" src="${pic(id, Object.keys(s).find((c) => c !== ANY) ?? 'hellgrau')}" alt=""><h3>${p.name}</h3>${p.nr ? `<p>Innen im Teil steht oft die Nummer ${p.nr}.</p>` : ''}
+    dialog(`<img class="big" src="${pic(id, Object.keys(s).find((c) => c !== ANY) ?? 'hellgrau')}" alt="" data-c="${Object.keys(s).find((c) => c !== ANY) ?? 'hellgrau'}"><h3>${p.name}</h3>${p.en ? `<p>${p.en}</p><p>Das ist ein Sonderteil. Ich zähle es mit, baue damit aber keine eigenen Modelle.</p>` : ''}${p.nr ? `<p>Innen im Teil steht oft die Nummer ${p.nr}.</p>` : ''}
     <ul class="cnt">${Object.entries(s).map(([c, n]) => `<li><i style="--k:${COLORS[c]?.[1] ?? '#fff'}"></i><span>${colorName(c)}</span><button data-c="${c}" data-d="-1" aria-label="${colorName(c)}: eins weniger">−</button><input type="number" min="0" max="9999" inputmode="numeric" value="${n}" data-c="${c}" aria-label="Anzahl ${colorName(c)}"><button data-c="${c}" data-d="1" aria-label="${colorName(c)}: eins mehr">+</button></li>`).join('') || '<li>Davon ist noch nichts eingetragen.</li>'}</ul>
     <div class="scale"><label for="wcol">Farbe zum Dazuzählen</label><select id="wcol">${[ANY, ...Object.keys(COLORS)].map((c) => `<option value="${c}" ${c === paint ? 'selected' : ''}>${colorName(c)}</option>`).join('')}</select><span></span><button class="flat" id="plus1">1 dazu</button></div>
     <h3>Mit der Waage zählen</h3><p>${known ? `Ein Stück wiegt etwa ${String(known).replace('.', ',')} g. Genauer wird es, wenn du einmal 20 Stück wiegst.` : 'Wiege zuerst 20 Stück, damit ich das Gewicht kenne.'}</p>
@@ -543,9 +547,9 @@ function info() {
   page(`<div class="page"><div class="bar">${BACK}<h2>Einstellungen und Infos</h2></div><div class="body"><div class="info"><div class="row"><button class="flat" id="snd"></button><button class="flat" id="list">Teileliste sichern oder einlesen</button><button class="flat" id="wipe">Alle Steine löschen</button>${ai.possible() ? '<button class="flat" id="link">Gemini verbinden</button>' : ''}</div>
   <h3>Gut zu wissen</h3><p>Die App prüft bei jedem Entwurf, dass nichts schwebt, nichts ineinander steckt und alles zusammenhängt. Wie fest es in echt hält, zeigt erst der Aufbau.</p>
   <p>„Farbe egal“ heißt: Nimm irgendeine Farbe, die du davon hast. Auf dem Bildschirm siehst du dann nur einen Vorschlag.</p>
-  <p>Deine Steine und Modelle bleiben auf diesem Gerät. Ins Internet geht die App, um neue Versionen zu holen, und wenn du Gemini verbindest, für deine Entwürfe dort. Die installiert sie selbst, sobald du sie verlässt.</p>
+  <p>Deine Steine und Modelle bleiben auf diesem Gerät. Ins Internet geht die App, um neue Versionen zu holen, für die Fotos der Sonderteile und, wenn du Gemini verbindest, für deine Entwürfe dort. Die installiert sie selbst, sobald du sie verlässt.</p>
   <p>An Gemini gehen nur dein Wunsch, die Farben, von denen du viel hast, und zum Nachbessern ein Bild des Modells.</p>
-  <p>Die Teilelisten der Sets kommen von Rebrickable.com und stecken in der App. Seltene Farben ordne ich der ähnlichsten zu. Zwei kleine Felgen und ein Radhalter zählen zusammen als ein Radteil.</p>
+  <p>Die Teilelisten der Sets kommen von Rebrickable.com und stecken in der App. Die Fotos der Sonderteile lädt sie beim Ansehen von dort, das braucht Internet. Seltene Farben ordne ich der ähnlichsten zu. Zwei kleine Felgen und ein Radhalter zählen zusammen als ein Radteil.</p>
   <p>Steinwerk ist ein privates Fan-Projekt, alles hier ist selbst gezeichnet. LEGO ist eine Marke der LEGO Gruppe, die dieses Projekt weder unterstützt noch autorisiert hat.</p><p>Version ${__BUILD__ || 'Vorschau'}</p></div></div></div>`);
   const s = () => ($('#snd').textContent = store.sound ? 'Ton ausschalten' : 'Ton einschalten'); s();
   $('#snd').onclick = () => { store.sound = !store.sound; keep(); s(); sound.wake(); sound.click(); };
@@ -566,7 +570,7 @@ async function freshen() {
   let n = 0;
   for (const s of [...store.sets]) try {
     const f = await fresher(s); if (!f || !store.sets.includes(s) || s.v === f.v) continue;
-    apply(store.stock, { lots: f.more }, 1); s.lots = f.lots; s.rest = f.rest; s.v = f.v; n += known({ lots: f.more });
+    apply(store.stock, { lots: f.more }, 1); s.lots = f.lots; delete s.rest; s.v = f.v; n += known({ lots: f.more });
   } catch { /* beim nächsten Start wieder */ }
   if (!n) { if (store.sets.length) save(); return; }
   keep(); toast(`Ich kenne jetzt mehr Teile. Aus deinen Sets sind ${many(n, 'Teil', 'Teile')} dazugekommen.`);

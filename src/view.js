@@ -6,6 +6,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { PART, COLORS, isClear } from './catalog.js';
+import { longUrl } from './extra.js';
 import { size, broad } from './engine.js';
 import { DIR } from './finish.js';
 
@@ -308,7 +309,10 @@ export function show(el, pieces, { spin = false, still = false, lift = 0, plate 
 
 /** Kleines Bild eines Teils. Einmal gezeichnet, dann gemerkt. */
 const pics = {}; let studio;
+/** Für Sonderteile ohne Foto oder ohne Internet: ein Kästchen in der Farbe des Teils. */
+export const blank = (color) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 50"><path d="M9 19 30 9l21 10v17L30 46 9 36z" fill="${(COLORS[color] ?? COLORS.hellgrau)[1]}" stroke="#22262a" stroke-opacity=".45" stroke-width="2" stroke-dasharray="4 3" stroke-linejoin="round"/></svg>`);
 export function pic(id, color) {
+  if (PART[id].extra) { const f = PART[id].info[2], u = f[color] ?? Object.values(f)[0]; return u ? longUrl(u) : blank(color); }
   const c = COLORS[color] ? color : 'hellgrau', key = id + c;
   if (pics[key]) return pics[key];
   if (!canShow()) return 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect x="1" y="3" width="8" height="5" fill="${COLORS[c][1]}"/></svg>`);
